@@ -188,7 +188,7 @@ def crear_nota(request):
 
 @staff_member_required
 def familias_lista(request):
-    familias = FamiliaOlfativa.objects.all().order_by('nombre')
+    familias = FamiliaOlfativa.objects.all().order_by('-id')
     form = FamiliaOlfativaForm()
 
     if request.method == 'POST':
@@ -233,7 +233,7 @@ def familia_eliminar(request, pk):
 
 @staff_member_required
 def acordes_lista(request):
-    acordes = Acorde.objects.all().order_by('nombre')
+    acordes = Acorde.objects.all().order_by('-id')
     form = AcordeForm()
 
     if request.method == 'POST':
@@ -278,7 +278,7 @@ def acorde_eliminar(request, pk):
 
 @staff_member_required
 def notas_lista(request):
-    notas = Nota.objects.all().order_by('nombre')
+    notas = Nota.objects.all().order_by('-id')
     form = NotaForm()
 
     if request.method == 'POST':

@@ -41,8 +41,6 @@ STORAGES = {
     },
 }
 
-# y para que no falle al intentar leer esta variable
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
 SECRET_KEY=os.getenv('SECRET_KEY')
 # SECURITY WARNING: don't run with debug turned on in production!
@@ -171,5 +169,16 @@ else:
     }
 
 RATELIMIT_IP_META_KEY = 'HTTP_X_FORWARDED_FOR'
-# settings.py
-RATELIMIT_VIEW = 'tuapp.views.ratelimited_error'
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {
+        "django.request": {
+            "handlers": ["console"],
+            "level": "ERROR",
+            "propagate": False,
+        },
+    },
+}
