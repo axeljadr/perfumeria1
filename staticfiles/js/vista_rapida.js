@@ -39,8 +39,8 @@ function initVistaRapida(opciones) {
       <div class="vr-info">
         <span class="vr-marca">${esc(p.marca)}</span>
         <h2 class="vr-nombre" id="vrNombre">${esc(p.nombre)}</h2>
-        <span class="vr-genero">${esc(p.genero)}${p.familia ? ' · ' + esc(p.familia) : ''} ${p.inspirado_en ? ' · Inspirado en: ' + esc(p.inspirado_en) : ''}</span>
-
+        <span class="vr-genero">${esc(p.genero)}${p.familia ? ' · ' + esc(p.familia) : ''}</span>
+        <span class="vr-inspirado"> ${p.inspirado_en ? 'Inspirado en: ' + esc(p.inspirado_en) : ''}</span>
         ${pres.length ? `
           <div class="vr-precio" id="vrPrecio"></div>
           <div class="vr-estado" id="vrEstado"></div>
