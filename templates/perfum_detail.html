@@ -22,6 +22,9 @@
         <span class="detalle-marca">{{ perfume.marca }}</span>
         <h1 class="detalle-nombre">{{ perfume.nombre }}</h1>
         <span class="detalle-genero">{{ perfume.get_genero_display }}</span>
+        {% if perfume.inspirado_en %}
+        <span class="detalle-genero">Perfume inspirado: {{ perfume.inspirado_en }}</span>
+        {% endif %}
 
         {% if perfume.descripcion %}
         <p class="detalle-descripcion">{{ perfume.descripcion }}</p>

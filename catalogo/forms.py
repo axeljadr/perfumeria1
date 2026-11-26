@@ -9,13 +9,14 @@ class PerfumeForm(forms.ModelForm):
         fields = [
             'nombre', 'marca', 'genero', 'familia_olfativa',
             'acordes', 'notas', 'longevidad', 'estela', 'uso',
-            'descripcion', 'imagen_portada', 'activo'
+        'descripcion', 'imagen_portada', 'activo', "inspirado_en"
         ]
         widgets = {
             'descripcion': forms.Textarea(attrs={'rows': 3}),
             'acordes': forms.MultipleHiddenInput(),
             'notas': forms.MultipleHiddenInput(),
             'familia_olfativa': forms.HiddenInput(),
+            'inspirado_en': forms.TextInput(),
         }
 
 class PresentacionForm(forms.ModelForm):

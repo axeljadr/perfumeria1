@@ -465,6 +465,7 @@ def api_detalle_perfume(request, pk):
             "nombre": perfume.nombre,
             "marca": perfume.marca,
             "genero": perfume.get_genero_display(),
+            "inspirado_en": perfume.inspirado_en,
             "descripcion": perfume.descripcion,
             "foto": perfume.imagen_portada.url if perfume.imagen_portada else "",
             "url": reverse("detalle_perfume", args=[perfume.pk]),

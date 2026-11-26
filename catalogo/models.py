@@ -118,6 +118,7 @@ class Perfume(models.Model):
     marca = models.CharField(max_length=200)
     descripcion = models.TextField(blank=True)
     genero = models.CharField(max_length=10, choices=GENERO_CHOICES)
+    inspirado_en = models.CharField(null=True, blank=True,verbose_name="Inspirado en", max_length=200)
 
     # Clasificación olfativa
     familia_olfativa = models.ForeignKey(
