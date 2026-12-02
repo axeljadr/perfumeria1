@@ -186,7 +186,9 @@
                             {% endif %}
                         </td>
                         <td>
-                            {% if movimiento.referencia_tipo %}
+                            {% if movimiento.movimiento_original_id %}
+                                <span class="badge bg-warning text-dark">Corrección de #{{ movimiento.movimiento_original_id }}</span>
+                            {% elif movimiento.referencia_tipo %}
                                 <span class="badge bg-info">
                                     {{ movimiento.referencia_tipo }} #{{ movimiento.referencia_id }}
                                 </span>
@@ -196,14 +198,22 @@
                         </td>
                         <td>
                             <div class="btn-group btn-group-sm">
+                                {% if movimiento.pk not in movimientos_con_origen and not movimiento.corregido and movimiento.estado != 'cancelado' %}
                                 <a href="{% url 'contabilidad:movimiento_update' movimiento.pk %}" 
-                                   class="btn btn-outline-primary" title="Editar">
+                                   class="btn btn-outline-primary" title="Editar o corregir">
                                     <i class="fas fa-edit"></i>
                                 </a>
                                 <a href="{% url 'contabilidad:movimiento_delete' movimiento.pk %}" 
                                    class="btn btn-outline-danger" title="Eliminar">
                                     <i class="fas fa-trash"></i>
                                 </a>
+                                {% else %}
+                                <span class="badge bg-secondary">
+                                    {% if movimiento.corregido %}Corregido
+                                    {% elif movimiento.estado == 'cancelado' %}Cancelado
+                                    {% else %}Gestionar desde pago o compra{% endif %}
+                                </span>
+                                {% endif %}
                             </div>
                         </td>
                     </tr>

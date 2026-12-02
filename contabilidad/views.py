@@ -5,6 +5,7 @@ from django.db.models import Sum, Q
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.paginator import Paginator
 from django.db import transaction
+from django.urls import reverse
 
 from .servicios_inventario import (
     ArticuloInventarioAmbiguo,
@@ -21,7 +22,8 @@ from datetime import datetime, timedelta
 
 from .models import (
     Compra, Presentacion, Movimiento, Concepto, 
-    ConfiguracionDecant, Perfume, Inventario, MovimientoInventario
+    ConfiguracionDecant, Perfume, Inventario, MovimientoInventario,
+    PresentacionInsumo,
 )
 from catalogo.models import Perfume, FamiliaOlfativa
 from .forms import (
@@ -37,6 +39,7 @@ from .forms import (
     InventarioForm,
     AjusteInventarioForm,
     AbrirBotellaForm,
+    MovimientoInventarioCorreccionForm,
 )
 from .utils import get_balance, get_resumen_mensual
 
@@ -658,6 +661,41 @@ def calcular_decants_ajax(request):
 # VISTAS DE MOVIMIENTOS CONTABLES
 # ============================================================
 
+def _movimiento_tiene_origen(movimiento):
+    return (
+        hasattr(movimiento, "pago_apartado")
+        or movimiento.compras_asociadas.exists()
+        or hasattr(movimiento, "reembolso_pago_apartado")
+    )
+
+
+def _crear_reversion_movimiento(movimiento):
+    if movimiento.estado != "confirmado":
+        raise ValueError("Solo se pueden revertir movimientos confirmados.")
+    if movimiento.corregido:
+        raise ValueError("Este movimiento ya fue corregido.")
+    tipo = "egreso" if movimiento.es_ingreso else "ingreso"
+    nombre = "Reverso de ingreso" if movimiento.es_ingreso else "Reverso de egreso"
+    concepto, _ = Concepto.objects.get_or_create(
+        nombre=nombre,
+        defaults={"tipo": tipo, "descripcion": "Contrapartida de una corrección."},
+    )
+    if concepto.tipo != tipo:
+        raise ValueError(f'El concepto "{nombre}" debe ser de tipo {tipo}.')
+    reverso = Movimiento.objects.create(
+        fecha=timezone.localdate(),
+        concepto=concepto,
+        monto=movimiento.monto,
+        cantidad=movimiento.cantidad,
+        descripcion=f"Reverso del movimiento #{movimiento.pk}",
+        estado="confirmado",
+        movimiento_original=movimiento,
+    )
+    movimiento.corregido = True
+    movimiento.save(update_fields=["corregido"])
+    return reverso
+
+
 @login_required
 def movimiento_list(request):
     """Lista de movimientos contables con filtros"""
@@ -696,6 +734,13 @@ def movimiento_list(request):
         'total_ingresos': total_ingresos,
         'total_egresos': total_egresos,
         'balance': total_ingresos - total_egresos,
+        "movimientos_con_origen": set(
+            Movimiento.objects.filter(
+                Q(pago_apartado__isnull=False)
+                | Q(compras_asociadas__isnull=False)
+                | Q(reembolso_pago_apartado__isnull=False)
+            ).values_list("pk", flat=True)
+        ),
     }
     
     return render(request, 'contabilidad/movimientos/movimiento_list.html', context)
@@ -719,17 +764,50 @@ def movimiento_create(request):
 @login_required
 def movimiento_update(request, pk):
     """Actualizar un movimiento contable"""
-    movimiento = get_object_or_404(Movimiento, pk=pk)
-    
-    if movimiento.estado == 'confirmado':
-        messages.warning(request, ' No se puede editar un movimiento confirmado')
+    movimiento = get_object_or_404(
+        Movimiento.objects.select_related("concepto"), pk=pk
+    )
+
+    if _movimiento_tiene_origen(movimiento):
+        messages.error(
+            request,
+            "Este movimiento pertenece a un pago o compra; corrígelo desde su registro.",
+        )
+        return redirect("contabilidad:movimiento_list")
+    if movimiento.corregido:
+        messages.warning(request, "Este movimiento ya fue corregido.")
         return redirect('contabilidad:movimiento_list')
+    if movimiento.estado == "cancelado":
+        messages.warning(request, "No se puede editar un movimiento cancelado.")
+        return redirect("contabilidad:movimiento_list")
+    estado_original = movimiento.estado
+    movimiento_id = movimiento.pk
     
     if request.method == 'POST':
         form = MovimientoForm(request.POST, instance=movimiento)
         if form.is_valid():
-            form.save()
-            messages.success(request, ' Movimiento actualizado')
+            try:
+                with transaction.atomic():
+                    if estado_original == "confirmado":
+                        original = Movimiento.objects.get(pk=movimiento_id)
+                        _crear_reversion_movimiento(original)
+                        nuevo = form.save(commit=False)
+                        nuevo.pk = None
+                        nuevo._state.adding = True
+                        nuevo.corregido = False
+                        nuevo.movimiento_original = original
+                        nuevo.save()
+                    else:
+                        form.save()
+            except ValueError as error:
+                messages.error(request, str(error))
+                return redirect("contabilidad:movimiento_list")
+            messages.success(
+                request,
+                "Corrección registrada en el historial."
+                if estado_original == "confirmado"
+                else "Movimiento actualizado.",
+            )
             return redirect('contabilidad:movimiento_list')
     else:
         form = MovimientoForm(instance=movimiento)
@@ -743,19 +821,39 @@ def movimiento_update(request, pk):
 
 @login_required
 def movimiento_delete(request, pk):
-    """Eliminar un movimiento contable"""
+    """Cancelar pendientes o compensar movimientos confirmados sin borrarlos."""
     movimiento = get_object_or_404(Movimiento, pk=pk)
-    
-    if movimiento.estado == 'confirmado':
-        messages.error(request, ' No se puede eliminar un movimiento confirmado')
+    if _movimiento_tiene_origen(movimiento):
+        messages.error(
+            request,
+            "Este movimiento pertenece a un pago o compra; corrígelo desde su registro.",
+        )
         return redirect('contabilidad:movimiento_list')
+    if movimiento.corregido:
+        messages.warning(request, "Este movimiento ya fue corregido.")
+        return redirect("contabilidad:movimiento_list")
     
     if request.method == 'POST':
-        movimiento.delete()
-        messages.success(request, ' Movimiento eliminado')
+        try:
+            with transaction.atomic():
+                if movimiento.estado == "confirmado":
+                    _crear_reversion_movimiento(movimiento)
+                    mensaje = "Se registró el movimiento compensatorio."
+                else:
+                    movimiento.estado = "cancelado"
+                    movimiento.save(update_fields=["estado", "updated_at"])
+                    mensaje = "El movimiento pendiente fue cancelado."
+        except ValueError as error:
+            messages.error(request, str(error))
+            return redirect("contabilidad:movimiento_list")
+        messages.success(request, mensaje)
         return redirect('contabilidad:movimiento_list')
     
-    return render(request, 'contabilidad/movimiento_confirm_delete.html', {'movimiento': movimiento})
+    return render(
+        request,
+        "contabilidad/movimientos/movimiento_confirm_delete.html",
+        {"movimiento": movimiento},
+    )
 
 
 # ============================================================
@@ -1013,6 +1111,99 @@ def inventario_update(request, pk):
         request,
         "contabilidad/inventario/form.html",
         {"form": form, "titulo": f"Editar: {inv.nombre}", "inv": inv},
+    )
+
+
+@staff_member_required
+@transaction.atomic
+def inventario_delete(request, pk):
+    inv = get_object_or_404(
+        Inventario.objects.select_for_update(), pk=pk
+    )
+    if request.method != "POST":
+        return redirect("contabilidad:inventario_list")
+
+    tiene_historial = inv.movimientos.exists()
+    tiene_reservas = inv.reservas.exists()
+    tiene_referencias = (
+        inv.presentaciones.exists() or PresentacionInsumo.objects.filter(inventario=inv).exists()
+    )
+    se_puede_borrar = (
+        not tiene_historial
+        and not tiene_reservas
+        and not tiene_referencias
+        and inv.cantidad == 0
+    )
+    if se_puede_borrar:
+        nombre = inv.nombre
+        inv.delete()
+        messages.success(request, f'Artículo "{nombre}" eliminado.')
+    else:
+        inv.activo = False
+        inv.save(update_fields=["activo", "updated_at"])
+        messages.warning(
+            request,
+            f'El artículo "{inv.nombre}" tiene stock, referencias o historial; '
+            "se desactivó para conservar esos registros.",
+        )
+    return redirect("contabilidad:inventario_list")
+
+
+@staff_member_required
+def inventario_movimiento_correccion(request, pk):
+    movimiento = get_object_or_404(
+        MovimientoInventario.objects.select_related("inventario"), pk=pk
+    )
+    if movimiento.corregido:
+        messages.warning(request, "Este movimiento ya fue corregido.")
+        return redirect(f"{reverse('contabilidad:inventario_historial')}?inventario={movimiento.inventario_id}")
+
+    form = MovimientoInventarioCorreccionForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        cantidad = form.cleaned_data["cantidad"]
+        nota = form.cleaned_data["nota"]
+        try:
+            with transaction.atomic():
+                movimiento = MovimientoInventario.objects.select_for_update().get(pk=pk)
+                if movimiento.corregido:
+                    raise ValueError("Este movimiento ya fue corregido.")
+                if movimiento.cantidad:
+                    reverso = registrar_movimiento(
+                        movimiento.inventario_id,
+                        -movimiento.cantidad,
+                        "correccion",
+                        tipo="ajuste",
+                        referencia_tipo=movimiento.referencia_tipo,
+                        referencia_id=movimiento.referencia_id,
+                        nota=f"Reverso del movimiento #{movimiento.pk}. {nota}",
+                    )
+                    reverso.movimiento_original = movimiento
+                    reverso.save(update_fields=["movimiento_original"])
+                if cantidad:
+                    reemplazo = registrar_movimiento(
+                        movimiento.inventario_id,
+                        cantidad,
+                        "correccion",
+                        tipo="ajuste",
+                        referencia_tipo=movimiento.referencia_tipo,
+                        referencia_id=movimiento.referencia_id,
+                        nota=f"Corrección del movimiento #{movimiento.pk}. {nota}",
+                    )
+                    reemplazo.movimiento_original = movimiento
+                    reemplazo.save(update_fields=["movimiento_original"])
+                movimiento.corregido = True
+                movimiento.save(update_fields=["corregido"])
+        except (SinExistencia, ValueError) as error:
+            messages.error(request, str(error))
+        else:
+            messages.success(request, "Corrección registrada en el historial.")
+            return redirect(
+                f"{reverse('contabilidad:inventario_historial')}?inventario={movimiento.inventario_id}"
+            )
+    return render(
+        request,
+        "contabilidad/inventario/corregir_movimiento.html",
+        {"form": form, "movimiento": movimiento},
     )
 
 

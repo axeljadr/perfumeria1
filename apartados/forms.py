@@ -1,4 +1,6 @@
 from django import forms
+from django.db.models import Q
+from decimal import Decimal
 from .models import PedidoApartado, PedidoApartadoItem, PagoApartado
 from catalogo.models import Presentacion
 
@@ -55,7 +57,7 @@ class PedidoApartadoItemForm(forms.ModelForm):
 
         self.fields['presentacion'].queryset = (
             Presentacion.objects
-            .filter(activo=True)
+            .filter(Q(activo=True) | Q(pk=self.instance.presentacion_id))
             .select_related('perfume')
             .order_by(
                 'perfume__marca',
@@ -76,6 +78,12 @@ PedidoApartadoItemFormSet = forms.inlineformset_factory(
 
 
 class PagoApartadoForm(forms.ModelForm):
+    monto = forms.DecimalField(
+        min_value=Decimal("0.01"),
+        max_digits=10,
+        decimal_places=2,
+    )
+
     class Meta:
         model = PagoApartado
         fields = ['fecha', 'monto', 'metodo', 'comprobante', 'observaciones']

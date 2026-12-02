@@ -25,7 +25,7 @@
             <thead>
                 <tr><th>Fecha</th><th>Artículo</th><th>Tipo</th>
                     <th class="text-end">Cantidad</th><th class="text-end">Saldo</th>
-                    <th>Motivo</th><th>Referencia</th><th>Nota</th></tr>
+                    <th>Motivo</th><th>Referencia</th><th>Nota</th><th></th></tr>
             </thead>
             <tbody>
                 {% for m in page %}
@@ -43,10 +43,19 @@
                             <a href="{% url 'contabilidad:compra_detail' m.referencia_id %}">Compra #{{ m.referencia_id }}</a>
                         {% elif m.referencia_tipo %}{{ m.referencia_tipo }} #{{ m.referencia_id }}{% else %}—{% endif %}
                     </td>
-                    <td class="text-muted small">{{ m.nota|default:"" }}</td>
+                    <td class="text-muted small">
+                        {{ m.nota|default:"" }}
+                        {% if m.movimiento_original_id %}<br><small>Corrección del movimiento #{{ m.movimiento_original_id }}</small>{% endif %}
+                        {% if m.corregido %}<br><small class="text-warning">Corregido en historial</small>{% endif %}
+                    </td>
+                    <td class="text-nowrap">
+                        {% if not m.corregido %}
+                        <a class="btn btn-sm btn-outline-primary" href="{% url 'contabilidad:inventario_movimiento_correccion' m.pk %}">Corregir</a>
+                        {% endif %}
+                    </td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="8" class="text-center text-muted py-4">Sin movimientos.</td></tr>
+                <tr><td colspan="9" class="text-center text-muted py-4">Sin movimientos.</td></tr>
                 {% endfor %}
             </tbody>
         </table>

@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}Nuevo Pedido{% endblock %}
+{% block title %}{% if edicion %}Editar {{ pedido.folio }}{% else %}Nuevo Pedido{% endif %}{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/formularios.css' %}">
@@ -95,9 +95,9 @@
 {% block content %}
 <div class="form-container">
     <p class="form-breadcrumb">
-        <a href="{% url 'apartados:lista_pedidos' %}">← Pedidos</a>
+        <a href="{% if edicion %}{% url 'apartados:detalle' pedido.pk %}{% else %}{% url 'apartados:lista_pedidos' %}{% endif %}">← {% if edicion %}{{ pedido.folio }}{% else %}Pedidos{% endif %}</a>
     </p>
-    <h1>Nuevo pedido</h1>
+    <h1>{% if edicion %}Editar pedido {{ pedido.folio }}{% else %}Nuevo pedido{% endif %}</h1>
 
     <form method="post" novalidate>
         {% csrf_token %}
@@ -165,6 +165,12 @@
 
                     </div>
                     {% if f.instance.pk %}{{ f.id }}{% endif %}
+                    {% if f.instance.pk %}
+                    <div class="form-check">
+                        {{ f.DELETE }}
+                        <label class="form-check-label" for="{{ f.DELETE.id_for_label }}">Quitar esta línea</label>
+                    </div>
+                    {% endif %}
                     {% if f.errors %}
                         <div style="color:#8b0000;font-size:.75rem;margin-top:.5rem;">{{ f.errors }}</div>
                     {% endif %}
@@ -179,8 +185,8 @@
         </div>
 
         <div class="form-actions">
-            <button type="submit" class="btn-primary">Guardar pedido</button>
-            <a href="{% url 'apartados:lista_pedidos' %}" class="btn-secondary">Cancelar</a>
+            <button type="submit" class="btn-primary">{% if edicion %}Guardar cambios{% else %}Guardar pedido{% endif %}</button>
+            <a href="{% if edicion %}{% url 'apartados:detalle' pedido.pk %}{% else %}{% url 'apartados:lista_pedidos' %}{% endif %}" class="btn-secondary">Cancelar</a>
         </div>
     </form>
 </div>

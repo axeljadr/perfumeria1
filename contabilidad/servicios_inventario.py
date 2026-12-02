@@ -2,7 +2,6 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Sum
 from django.utils import timezone
 
 from .models import (
@@ -171,23 +170,17 @@ def devolver(referencia_tipo, referencia_id, nota="Cancelación"):
     movs = MovimientoInventario.objects.filter(
         referencia_tipo=referencia_tipo, referencia_id=referencia_id
     )
-    por_inv = {}
-    for m in movs.filter(motivo="venta"):
-        por_inv[m.inventario_id] = (
-            por_inv.get(m.inventario_id, Decimal("0")) - m.cantidad
+    netos = {}
+    for movimiento in movs:
+        netos[movimiento.inventario_id] = (
+            netos.get(movimiento.inventario_id, Decimal("0"))
+            + movimiento.cantidad
         )
-    for inv_id in list(por_inv):
-        ya = (
-            movs.filter(motivo="devolucion", inventario_id=inv_id).aggregate(
-                t=Sum("cantidad")
-            )["t"]
-            or 0
-        )
-        pendiente = por_inv[inv_id] - ya
-        if pendiente > 0:
+    for inv_id, neto in netos.items():
+        if neto < 0:
             registrar_movimiento(
                 inv_id,
-                pendiente,
+                -neto,
                 "devolucion",
                 referencia_tipo=referencia_tipo,
                 referencia_id=referencia_id,

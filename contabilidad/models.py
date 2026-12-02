@@ -276,6 +276,14 @@ class Movimiento(models.Model):
         choices=ESTADO_CHOICES, 
         default='confirmado'
     )
+    movimiento_original = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="correcciones",
+    )
+    corregido = models.BooleanField(default=False)
     
     
     created_at = models.DateTimeField(auto_now_add=True)
@@ -324,6 +332,14 @@ class MovimientoInventario(models.Model):
     )  # 'compra', 'pedido'...
     referencia_id = models.PositiveIntegerField(null=True, blank=True)
     nota = models.TextField(blank=True)
+    movimiento_original = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="correcciones",
+    )
+    corregido = models.BooleanField(default=False)
     creado_en = models.DateTimeField(auto_now_add=True)
 
     class Meta:

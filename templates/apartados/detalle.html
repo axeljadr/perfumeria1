@@ -42,6 +42,9 @@
         >Registrar pago</a
       >
       {% endif %}
+      {% if pedido.estado != 'entregado' and pedido.estado != 'cancelado' %}
+      <a href="{% url 'apartados:editar_pedido' pedido.pk %}" class="btn-secondary btn-sm">Editar pedido</a>
+      {% endif %}
     </div>
   </div>
 
@@ -87,9 +90,9 @@
       </thead>
       <tbody>
         {% for item in pedido.items.all %}
-        <tr>
+        <tr {% if item.anulado %}class="text-muted text-decoration-line-through"{% endif %}>
           <td class="td-perfume">{{ item.presentacion }}</td>
-          <td>{{ item.cantidad }}</td>
+          <td>{{ item.cantidad }}{% if item.anulado %} <small>(anulada)</small>{% endif %}</td>
           <td>${{ item.precio_unitario|floatformat:2 }}</td>
           <td>${{ item.subtotal|floatformat:2 }}</td>
         </tr>
@@ -129,7 +132,7 @@
       </thead>
       <tbody>
         {% for pago in pedido.pagos.all %}
-        <tr>
+        <tr {% if pago.anulado %}class="text-muted"{% endif %}>
           <td>{{ pago.fecha|date:"d/m/Y" }}</td>
           <td style="color: #2d6a2d; font-weight: 600">
             ${{ pago.monto|floatformat:2 }}
@@ -147,17 +150,30 @@
           </td>
           <td style="font-size: 0.78rem; color: var(--gris-medio)">
             {{ pago.observaciones|default:"—" }}
+            {% if pago.anulado %}<br><strong>Pago anulado</strong>{% endif %}
+            {% if pago.anulado and pago.movimiento_reembolso.estado == 'pendiente' %}
+            <br><strong class="text-warning">Reembolso pendiente</strong>
+            {% endif %}
           </td>
           <td>
+            {% if not pago.anulado and pedido.estado != 'cancelado' %}
+            <a class="btn btn-sm btn-outline-primary" href="{% url 'apartados:editar_pago' pago.pk %}">Editar</a>
             <form
               method="post"
               action="{% url 'apartados:eliminar_pago' pago.pk %}"
-              onsubmit="return confirm('¿Eliminar este pago?');"
-              style="display: inline"
+              onsubmit="return confirm('Se conservará el pago y su historial. Si no marcas el reembolso, quedará pendiente de realizar. ¿Continuar?');"
+              style="display: inline-flex; gap: .25rem; align-items: center"
             >
               {% csrf_token %}
-              <button type="submit" class="btn-quitar">×</button>
+              <label class="small"><input type="checkbox" name="reembolso_realizado" value="1"> Reembolsado</label>
+              <button type="submit" class="btn btn-sm btn-outline-danger">Anular</button>
             </form>
+            {% elif pago.anulado and pago.movimiento_reembolso.estado == 'pendiente' %}
+            <form method="post" action="{% url 'apartados:confirmar_reembolso' pago.pk %}" onsubmit="return confirm('¿Confirmas que el reembolso de ${{ pago.monto }} ya se realizó?');">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-sm btn-warning">Confirmar reembolso</button>
+            </form>
+            {% endif %}
           </td>
         </tr>
         {% empty %}
@@ -245,34 +261,14 @@
     {% endif %}
   </div>
 
-  {% if pedido.estado != 'cancelado' %}
+  {% if pedido.estado != 'cancelado' and pedido.estado != 'entregado' %}
   <div style="margin-top: 2rem; display: flex; gap: 1rem; flex-wrap: wrap">
-    {% if pedido.estado == 'abierto' %}
-    <form
-      method="post"
-      action="{% url 'apartados:cambiar_estado' pedido.pk %}"
-      style="display: inline"
-    >
+    <form method="post" action="{% url 'apartados:cancelar_pedido' pedido.pk %}" onsubmit="return confirm('Se devolverá el inventario. Si ya reembolsaste por completo los pagos, marca la casilla; si no, quedarán como reembolso pendiente. ¿Cancelar el pedido?');" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
       {% csrf_token %}
-      <input type="hidden" name="estado" value="cancelado" />
-      <button 
-      type="submit"
-      style="
-        background: transparent;
-        color: #b02a2a;
-        border: 1px solid #b02a2a;
-        padding: 0.45rem 1.2rem;
-        border-radius: 0.35rem;
-        font-size: 0.85rem;
-        font-weight: 600;
-        cursor: pointer;
-        transition: background 0.15s, color 0.15s;
-      "
-      onmouseover="this.style.background='#b02a2a'; this.style.color='#fff';"
-      onmouseout="this.style.background='transparent'; this.style.color='#b02a2a';"
-    >Marcar cancelado</button>
+      <label class="small"><input type="checkbox" name="reembolso_realizado" value="1"> Reembolsé todos los pagos</label>
+      <button type="submit" class="btn btn-outline-danger">Cancelar pedido</button>
     </form>
-    {% endif %} {% if pedido.estado == 'liquidado' %}
+    {% if pedido.estado == 'liquidado' %}
     <form
       method="post"
       action="{% url 'apartados:cambiar_estado' pedido.pk %}"
@@ -294,36 +290,6 @@
     </form>
     {% endif %}
   </div>
-  {% endif %}
-  {% if pedido.total_pagado == 0 %}
-<div style="margin-top: 1.5rem;">
-  <form
-    method="post"
-    action="{% url 'apartados:eliminar_pedido' pedido.pk %}"
-    onsubmit="return confirm('¿Eliminar definitivamente el pedido {{ pedido.folio }}? Esta acción no se puede deshacer.');"
-    style="display: inline"
-  >
-    {% csrf_token %}
-    <button
-      type="submit"
-      style="
-        background: transparent;
-        color: #b02a2a;
-        border: 1px solid #b02a2a;
-        padding: 0.45rem 1.2rem;
-        border-radius: 0.35rem;
-        font-size: 0.85rem;
-        font-weight: 600;
-        cursor: pointer;
-        transition: background 0.15s, color 0.15s;
-      "
-      onmouseover="this.style.background='#b02a2a'; this.style.color='#fff';"
-      onmouseout="this.style.background='transparent'; this.style.color='#b02a2a';"
-    >
-      Eliminar orden
-    </button>
-  </form>
-</div>
 {% endif %}
 
   <!-- ── Sección QR ── -->

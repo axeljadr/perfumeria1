@@ -12,7 +12,7 @@
     <p class="form-breadcrumb">
         <a href="{% url 'apartados:detalle' pedido.pk %}">← {{ pedido.folio }}</a>
     </p>
-    <h1>Registrar pago</h1>
+    <h1>{% if edicion %}Editar pago{% else %}Registrar pago{% endif %}</h1>
     <p style="color:var(--gris-claro);font-size:0.85rem;margin-bottom:2rem;">
         Cliente: <strong>{{ pedido.cliente_nombre }}</strong> · 
         Saldo actual: <strong style="color:var(--dorado);">${{ pedido.saldo|floatformat:2 }}</strong>
@@ -20,6 +20,7 @@
 
     <form method="post" enctype="multipart/form-data" novalidate>
         {% csrf_token %}
+        {{ form.non_field_errors }}
         <div class="form-section">
             {% for field in form %}
             <div class="form-group">
@@ -30,7 +31,7 @@
             {% endfor %}
         </div>
         <div class="form-actions">
-            <button type="submit" class="btn-primary">Guardar pago</button>
+            <button type="submit" class="btn-primary">{% if edicion %}Guardar cambios{% else %}Guardar pago{% endif %}</button>
             <a href="{% url 'apartados:detalle' pedido.pk %}" class="btn-secondary">Cancelar</a>
         </div>
     </form>

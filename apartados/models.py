@@ -101,7 +101,7 @@ class PedidoApartado(models.Model):
 
     @property
     def total(self):
-        return self.items.aggregate(
+        return self.items.filter(anulado=False).aggregate(
             t=Sum(
                 models.F('precio_unitario') * models.F('cantidad'),
                 output_field=models.DecimalField()
@@ -110,10 +110,12 @@ class PedidoApartado(models.Model):
 
     @property
     def total_pagado(self):
-        return self.pagos.aggregate(t=Sum('monto'))['t'] or 0
+        return self.pagos.filter(anulado=False).aggregate(t=Sum('monto'))['t'] or 0
 
     @property
     def saldo(self):
+        if self.estado == "cancelado":
+            return 0
         return self.total - self.total_pagado
 
     def actualizar_estado_pago(self):
@@ -151,6 +153,7 @@ class PedidoApartadoItem(models.Model):
         decimal_places=2,
         verbose_name='Precio al momento'
     )
+    anulado = models.BooleanField(default=False)
 
     class Meta:
         verbose_name = 'Producto del pedido'
@@ -199,6 +202,14 @@ class PagoApartado(models.Model):
         blank=True,
         related_name='pago_apartado'
     )
+    movimiento_reembolso = models.OneToOneField(
+        'contabilidad.Movimiento',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='reembolso_pago_apartado',
+    )
+    anulado = models.BooleanField(default=False)
 
     class Meta:
         verbose_name = 'Pago'
@@ -226,6 +237,8 @@ class PagoApartado(models.Model):
                 'descripcion': 'Pagos recibidos de pedidos apartados.'
             }
         )
+        if concepto.tipo != "ingreso":
+            raise ValueError('El concepto "Pago de apartado" debe ser de tipo ingreso.')
 
         movimiento = Movimiento.objects.create(
             fecha=self.fecha,

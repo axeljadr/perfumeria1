@@ -71,6 +71,11 @@ urlpatterns = [
     path(
         "inventario/<int:pk>/editar/", views.inventario_update, name="inventario_update"
     ),
+    path(
+        "inventario/<int:pk>/eliminar/",
+        views.inventario_delete,
+        name="inventario_delete",
+    ),
     path("inventario/ajuste/", views.inventario_ajuste, name="inventario_ajuste"),
     path(
         "inventario/<int:pk>/ajuste/",
@@ -79,6 +84,11 @@ urlpatterns = [
     ),
     path(
         "inventario/historial/", views.inventario_historial, name="inventario_historial"
+    ),
+    path(
+        "inventario/movimientos/<int:pk>/corregir/",
+        views.inventario_movimiento_correccion,
+        name="inventario_movimiento_correccion",
     ),
     path(
         "inventario/abrir-botella/",

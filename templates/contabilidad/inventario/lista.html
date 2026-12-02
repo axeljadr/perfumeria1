@@ -63,6 +63,10 @@
                         <a href="{% url 'contabilidad:inventario_ajuste_item' f.inv.pk %}" class="btn btn-sm btn-outline-success" title="Entrada / Ajuste"><i class="fas fa-exchange-alt"></i></a>
                         <a href="{% url 'contabilidad:inventario_historial' %}?inventario={{ f.inv.pk }}" class="btn btn-sm btn-outline-dark" title="Historial"><i class="fas fa-history"></i></a>
                         <a href="{% url 'contabilidad:inventario_update' f.inv.pk %}" class="btn btn-sm btn-outline-primary" title="Editar"><i class="fas fa-edit"></i></a>
+                        <form method="post" action="{% url 'contabilidad:inventario_delete' f.inv.pk %}" class="d-inline" onsubmit="return confirm('Si tiene historial o referencias, el artículo se desactivará en lugar de borrarse. ¿Continuar?');">
+                            {% csrf_token %}
+                            <button class="btn btn-sm btn-outline-danger" title="Eliminar o desactivar"><i class="fas fa-trash"></i></button>
+                        </form>
                     </td>
                 </tr>
                 {% empty %}

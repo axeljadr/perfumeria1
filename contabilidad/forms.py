@@ -203,6 +203,11 @@ PresentacionInsumoFormSet = inlineformset_factory(
 
 class MovimientoForm(forms.ModelForm):
     """Formulario para crear movimientos contables"""
+    monto = forms.DecimalField(
+        min_value=Decimal("0.01"),
+        max_digits=12,
+        decimal_places=2,
+    )
     
     class Meta:
         model = Movimiento
@@ -395,6 +400,19 @@ class AjusteInventarioForm(forms.Form):
         data = super().clean()
         if data.get("modo") in ("entrada", "salida") and data.get("cantidad") == 0:
             self.add_error("cantidad", "La cantidad debe ser mayor a 0.") 
+
+
+class MovimientoInventarioCorreccionForm(forms.Form):
+    cantidad = forms.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        label="Cantidad corregida (con signo)",
+        help_text="Usa positivo para entradas y negativo para salidas.",
+    )
+    nota = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": 2}),
+        label="Motivo de la corrección",
+    )
 
 class AbrirBotellaForm(forms.Form):
     perfume = forms.ModelChoiceField(

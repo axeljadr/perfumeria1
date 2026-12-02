@@ -3,13 +3,19 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.http import JsonResponse
 from django.contrib import messages
 from django.db import transaction
+from decimal import Decimal
 from catalogo.models import Presentacion
 from .models import PedidoApartado, PedidoApartadoItem, PagoApartado
 from .forms import PedidoApartadoForm, PedidoApartadoItemFormSet, PagoApartadoForm
 from django.contrib.auth.decorators import login_required
 from django.utils import timezone
 import uuid
-from .servicios import descontar_pedido, devolver_pedido
+from .servicios import (
+    corregir_pago_contable,
+    descontar_pedido,
+    devolver_pedido,
+    revertir_movimiento_pago,
+)
 from contabilidad.servicios_inventario import (
     ArticuloInventarioAmbiguo,
     SinExistencia,
@@ -89,6 +95,81 @@ def crear_pedido(request):
     )
 
 
+@staff_member_required
+@transaction.atomic
+def editar_pedido(request, pk):
+    pedido = get_object_or_404(
+        PedidoApartado.objects.select_for_update(), pk=pk
+    )
+    if pedido.estado in ("entregado", "cancelado"):
+        messages.error(request, "No se pueden editar pedidos entregados o cancelados.")
+        return redirect("apartados:detalle", pk=pedido.pk)
+
+    con_insumos_original = pedido.con_insumos
+    form = PedidoApartadoForm(request.POST or None, instance=pedido)
+    formset = PedidoApartadoItemFormSet(
+        request.POST or None,
+        instance=pedido,
+        prefix="items",
+        queryset=pedido.items.filter(anulado=False),
+    )
+    if request.method == "POST" and form.is_valid() and formset.is_valid():
+        nuevo_total = sum(
+            (
+                data["precio_unitario"] * data["cantidad"]
+                for data in formset.cleaned_data
+                if data and not data.get("DELETE") and data.get("presentacion")
+            ),
+            Decimal("0"),
+        )
+        if nuevo_total < pedido.total_pagado:
+            form.add_error(
+                None,
+                "El nuevo total no puede ser menor a los pagos registrados. "
+                "Cancela el pedido y registra el reembolso correspondiente.",
+            )
+        else:
+            try:
+                with transaction.atomic():
+                    actualizo_items = (
+                        formset.has_changed()
+                        or form.cleaned_data["con_insumos"] != con_insumos_original
+                    )
+                    if actualizo_items:
+                        devolver_pedido(pedido)
+                        pedido.inventario_descontado = False
+
+                    pedido = form.save()
+                    if actualizo_items:
+                        items = formset.save(commit=False)
+                        for item in items:
+                            item.pedido = pedido
+                            item.save()
+                        for eliminado in formset.deleted_objects:
+                            eliminado.anulado = True
+                            eliminado.save(update_fields=["anulado"])
+                        descontar_pedido(pedido)
+                    pedido.actualizar_estado_pago()
+            except (SinExistencia, ArticuloInventarioAmbiguo) as error:
+                form.add_error(None, str(error))
+            else:
+                messages.success(request, f"Pedido {pedido.folio} actualizado.")
+                return redirect("apartados:detalle", pk=pedido.pk)
+
+    presentaciones = Presentacion.objects.filter(activo=True).select_related("perfume")
+    return render(
+        request,
+        "apartados/crear.html",
+        {
+            "form": form,
+            "formset": formset,
+            "presentaciones": presentaciones,
+            "pedido": pedido,
+            "edicion": True,
+        },
+    )
+
+
 def detalle_pedido(request, pk):
     pedido = get_object_or_404(
         PedidoApartado.objects.prefetch_related(
@@ -104,7 +185,9 @@ def detalle_pedido(request, pk):
 @staff_member_required
 @transaction.atomic
 def registrar_pago(request, pk):
-    pedido = get_object_or_404(PedidoApartado, pk=pk)
+    pedido = get_object_or_404(
+        PedidoApartado.objects.select_for_update(), pk=pk
+    )
     if pedido.estado in ['entregado', 'cancelado']:
         messages.error(request, 'No se pueden registrar pagos en pedidos entregados o cancelados.')
         return redirect('apartados:detalle', pk=pk)
@@ -112,18 +195,21 @@ def registrar_pago(request, pk):
     if request.method == 'POST':
         form = PagoApartadoForm(request.POST, request.FILES)
         if form.is_valid():
-            pago = form.save(commit=False)
-            pago.pedido = pedido
-            pago.save()
-            pago.registrar_movimiento_contable()
-            pedido.actualizar_estado_pago()
-            if pedido.saldo <= 0:
-                pedido.estado = 'liquidado'
-                pedido.save()
-                messages.success(request, 'Pago registrado. El pedido está liquidado.')
+            if form.cleaned_data["monto"] > pedido.saldo:
+                form.add_error("monto", "El pago no puede exceder el saldo pendiente.")
             else:
-                messages.success(request, 'Pago registrado.')
-            return redirect('apartados:detalle', pk=pk)
+                pago = form.save(commit=False)
+                pago.pedido = pedido
+                pago.save()
+                pago.registrar_movimiento_contable()
+                pedido.actualizar_estado_pago()
+                if pedido.saldo <= 0:
+                    pedido.estado = 'liquidado'
+                    pedido.save()
+                    messages.success(request, 'Pago registrado. El pedido está liquidado.')
+                else:
+                    messages.success(request, 'Pago registrado.')
+                return redirect('apartados:detalle', pk=pk)
     else:
         form = PagoApartadoForm()
 
@@ -160,21 +246,22 @@ def cambiar_estado(request, pk):
         messages.error(request, "El estado seleccionado no es válido.")
         return redirect("apartados:detalle", pk=pedido.pk)
 
+    if nuevo_estado == "cancelado":
+        return redirect("apartados:cancelar_pedido", pk=pedido.pk)
+
     if pedido.estado == "cancelado" and nuevo_estado != "cancelado":
         messages.error(
             request, "Un pedido cancelado no se puede reabrir. Crea uno nuevo."
         )
         return redirect("apartados:detalle", pk=pedido.pk)
+    if pedido.estado == "entregado" and nuevo_estado != "entregado":
+        messages.error(request, "Un pedido entregado no se puede reabrir.")
+        return redirect("apartados:detalle", pk=pedido.pk)
+    if nuevo_estado in ("liquidado", "entregado") and pedido.total_pagado < pedido.total:
+        messages.error(request, "El pedido debe estar completamente pagado.")
+        return redirect("apartados:detalle", pk=pedido.pk)
 
     with transaction.atomic():
-        if nuevo_estado == "cancelado" and pedido.estado != "cancelado":
-            devolver_pedido(pedido)
-            if pedido.total_pagado > 0:
-                messages.warning(
-                    request,
-                    "El pedido tiene pagos registrados. El reembolso al cliente es manual.",
-                )
-
         pedido.estado = nuevo_estado
         if nuevo_estado == "entregado" and not pedido.codigo_qr:
             pedido.generar_codigo_qr()
@@ -189,12 +276,158 @@ def cambiar_estado(request, pk):
 
 
 @staff_member_required
+@transaction.atomic
+def editar_pago(request, pk):
+    pago = get_object_or_404(
+        PagoApartado.objects.select_for_update().select_related("pedido"),
+        pk=pk,
+    )
+    pedido = pago.pedido
+    if pago.anulado or pedido.estado == "cancelado":
+        messages.error(request, "No se pueden editar pagos anulados o de pedidos cancelados.")
+        return redirect("apartados:detalle", pk=pedido.pk)
+
+    monto_original = pago.monto
+    if request.method == "POST":
+        form = PagoApartadoForm(request.POST, request.FILES, instance=pago)
+        if form.is_valid():
+            otros_pagos = pedido.total_pagado - monto_original
+            if otros_pagos + form.cleaned_data["monto"] > pedido.total:
+                form.add_error(
+                    "monto",
+                    "El total de pagos no puede superar el total del pedido.",
+                )
+            else:
+                try:
+                    with transaction.atomic():
+                        if form.has_changed():
+                            movimiento_original = corregir_pago_contable(pago)
+                            pago = form.save(commit=False)
+                            pago.movimiento_contable = None
+                            pago.save()
+                            movimiento_nuevo = pago.registrar_movimiento_contable()
+                            movimiento_nuevo.movimiento_original = movimiento_original
+                            movimiento_nuevo.save(update_fields=["movimiento_original"])
+                        pedido.actualizar_estado_pago()
+                except ValueError as error:
+                    form.add_error(None, str(error))
+                else:
+                    messages.success(
+                        request,
+                        "Pago actualizado; la corrección quedó registrada en movimientos.",
+                    )
+                    return redirect("apartados:detalle", pk=pedido.pk)
+    else:
+        form = PagoApartadoForm(instance=pago)
+
+    return render(
+        request,
+        "apartados/registrar_pago.html",
+        {"form": form, "pedido": pedido, "edicion": True},
+    )
+
+
+@staff_member_required
 def eliminar_pago(request, pk):
-    pago = get_object_or_404(PagoApartado, pk=pk)
-    pedido_pk = pago.pedido.pk
-    pago.delete()
-    messages.success(request, 'Pago eliminado correctamente.')
-    return redirect('apartados:detalle', pk=pedido_pk)
+    if request.method != "POST":
+        return redirect("apartados:lista_pedidos")
+    with transaction.atomic():
+        pago = get_object_or_404(
+            PagoApartado.objects.select_for_update().select_related("pedido"),
+            pk=pk,
+        )
+        if pago.anulado:
+            messages.warning(request, "Este pago ya fue anulado.")
+            return redirect("apartados:detalle", pk=pago.pedido_id)
+        refund_realizado = request.POST.get("reembolso_realizado") == "1"
+        try:
+            revertir_movimiento_pago(
+                pago,
+                estado="confirmado" if refund_realizado else "pendiente",
+                descripcion=(
+                    f"Reembolso pago #{pago.pk} — Pedido {pago.pedido.folio}"
+                    if refund_realizado
+                    else f"Reembolso pendiente pago #{pago.pk} — Pedido {pago.pedido.folio}"
+                ),
+            )
+        except ValueError as error:
+            messages.error(request, str(error))
+            return redirect("apartados:detalle", pk=pago.pedido_id)
+        pago.pedido.actualizar_estado_pago()
+    messages.success(
+        request,
+        "Pago anulado; se registró el reembolso."
+        if refund_realizado
+        else "Pago anulado; el reembolso quedó pendiente en movimientos contables.",
+    )
+    return redirect("apartados:detalle", pk=pago.pedido_id)
+
+
+@staff_member_required
+@transaction.atomic
+def cancelar_pedido(request, pk):
+    pedido = get_object_or_404(
+        PedidoApartado.objects.select_for_update(), pk=pk
+    )
+    if request.method != "POST":
+        return redirect("apartados:detalle", pk=pedido.pk)
+    if pedido.estado == "cancelado":
+        messages.info(request, "El pedido ya estaba cancelado.")
+        return redirect("apartados:detalle", pk=pedido.pk)
+    if pedido.estado == "entregado":
+        messages.error(
+            request,
+            "No se puede cancelar un pedido entregado porque el inventario ya salió.",
+        )
+        return redirect("apartados:detalle", pk=pedido.pk)
+
+    reembolso_realizado = request.POST.get("reembolso_realizado") == "1"
+    try:
+        with transaction.atomic():
+            devolver_pedido(pedido)
+            pagos = pedido.pagos.select_for_update().filter(anulado=False)
+            for pago in pagos:
+                revertir_movimiento_pago(
+                    pago,
+                    estado="confirmado" if reembolso_realizado else "pendiente",
+                    descripcion=(
+                        f"Reembolso por cancelación — Pago #{pago.pk}, "
+                        f"Pedido {pedido.folio}"
+                        if reembolso_realizado
+                        else f"Reembolso pendiente — Pago #{pago.pk}, "
+                        f"Pedido {pedido.folio}"
+                    ),
+                )
+            pedido.estado = "cancelado"
+            pedido.save(update_fields=["estado"])
+    except (SinExistencia, ValueError) as error:
+        messages.error(request, str(error))
+        return redirect("apartados:detalle", pk=pedido.pk)
+
+    messages.success(
+        request,
+        "Pedido cancelado; los reembolsos quedaron registrados."
+        if reembolso_realizado
+        else "Pedido cancelado; los reembolsos quedaron pendientes de realizar.",
+    )
+    return redirect("apartados:detalle", pk=pedido.pk)
+
+
+@staff_member_required
+@transaction.atomic
+def confirmar_reembolso(request, pk):
+    pago = get_object_or_404(PagoApartado.objects.select_for_update(), pk=pk)
+    if request.method != "POST":
+        return redirect("apartados:detalle", pk=pago.pedido_id)
+    movimiento = pago.movimiento_reembolso
+    if movimiento is None or movimiento.estado != "pendiente":
+        messages.error(request, "No hay un reembolso pendiente para confirmar.")
+    else:
+        movimiento.estado = "confirmado"
+        movimiento.fecha = timezone.localdate()
+        movimiento.save(update_fields=["estado", "fecha", "updated_at"])
+        messages.success(request, "Reembolso confirmado en movimientos contables.")
+    return redirect("apartados:detalle", pk=pago.pedido_id)
 
 
 @staff_member_required
@@ -247,20 +480,20 @@ def liquidar_pedido(request, pk):
     y lo contabiliza automáticamente.
     Solo acepta POST para evitar liquidaciones accidentales.
     """
-    pedido = get_object_or_404(PedidoApartado, pk=pk)
+    pedido = get_object_or_404(PedidoApartado.objects.select_for_update(), pk=pk)
 
     if request.method != 'POST':
-        return redirect('apartados:detalle_pedido', pk=pk)
+        return redirect('apartados:detalle', pk=pk)
 
     saldo = pedido.saldo
 
     if saldo <= 0:
         messages.warning(request, 'Este pedido ya no tiene saldo pendiente.')
-        return redirect('apartados:detalle_pedido', pk=pk)
+        return redirect('apartados:detalle', pk=pk)
 
     if pedido.estado in ['entregado', 'cancelado']:
         messages.error(request, 'No se puede liquidar un pedido entregado o cancelado.')
-        return redirect('apartados:detalle_pedido', pk=pk)
+        return redirect('apartados:detalle', pk=pk)
 
     # Crea el pago por el saldo restante
     metodo = request.POST.get('metodo', 'efectivo')
@@ -303,32 +536,6 @@ def pedido_publico(request, token):
         'apartados/pedido_publico.html',
         {'pedido': pedido},
     )
-
-@staff_member_required
-def eliminar_pedido(request, pk):
-    """
-    Elimina un pedido duplicado o creado por error.
-    Solo permite eliminar si no tiene ningún pago registrado
-    (saldo == total, es decir total_pagado == 0).
-    """
-    pedido = get_object_or_404(PedidoApartado, pk=pk)
-
-    if pedido.total_pagado > 0:
-        messages.error(
-            request,
-            'No se puede eliminar este pedido porque ya tiene pagos registrados.'
-        )
-        return redirect('apartados:detalle', pk=pedido.pk)
-
-    if request.method == "POST":
-        folio = pedido.folio
-        with transaction.atomic():
-            devolver_pedido(pedido)
-            pedido.delete()
-        messages.success(request, f"Pedido {folio} eliminado correctamente.")
-        return redirect("apartados:lista_pedidos")
-
-    return redirect('apartados:detalle', pk=pedido.pk)
 
 from datetime import date, timedelta
 

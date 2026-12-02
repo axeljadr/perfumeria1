@@ -1,0 +1,19 @@
+{% extends 'contabilidad/base_contabilidad.html' %}
+{% block page_title %}Cancelar movimiento{% endblock %}
+
+{% block content %}
+<div class="card"><div class="card-body">
+    <h2>¿Cancelar este movimiento?</h2>
+    <p>{{ movimiento.fecha|date:"d/m/Y" }} · {{ movimiento.concepto.nombre }} · ${{ movimiento.monto|floatformat:2 }}</p>
+    {% if movimiento.estado == 'confirmado' %}
+    <p>El registro no se borrará: se añadirá una contrapartida para mantener el historial.</p>
+    {% else %}
+    <p>El movimiento pendiente se marcará como cancelado y permanecerá en el historial.</p>
+    {% endif %}
+    <form method="post">
+        {% csrf_token %}
+        <button class="btn btn-danger">Confirmar</button>
+        <a class="btn btn-secondary" href="{% url 'contabilidad:movimiento_list' %}">Volver</a>
+    </form>
+</div></div>
+{% endblock %}

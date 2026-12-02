@@ -1,0 +1,28 @@
+{% extends 'contabilidad/base_contabilidad.html' %}
+{% block page_title %}Corregir movimiento de inventario{% endblock %}
+
+{% block content %}
+<div class="row"><div class="col-lg-7">
+    <div class="card"><div class="card-body">
+        <p>Movimiento #{{ movimiento.pk }} · {{ movimiento.inventario.nombre }}</p>
+        <p>Cantidad original: <strong>{{ movimiento.cantidad|floatformat:"-2" }}</strong></p>
+        <p class="text-muted">La corrección conservará el registro original y añadirá movimientos compensatorios.</p>
+        <form method="post">
+            {% csrf_token %}
+            {{ form.non_field_errors }}
+            {% for field in form %}
+            <div class="mb-3">
+                <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+            </div>
+            {% endfor %}
+            <div class="d-flex gap-2">
+                <button class="btn btn-primary">Registrar corrección</button>
+                <a class="btn btn-secondary" href="{% url 'contabilidad:inventario_historial' %}?inventario={{ movimiento.inventario_id }}">Cancelar</a>
+            </div>
+        </form>
+    </div></div>
+</div></div>
+{% endblock %}
