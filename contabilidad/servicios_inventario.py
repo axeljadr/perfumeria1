@@ -20,6 +20,10 @@ class SinExistencia(Exception):
         super().__init__(f"Sin existencia suficiente: {detalle}")
 
 
+class ArticuloInventarioAmbiguo(ValueError):
+    pass
+
+
 def disponible(inventario):
     return inventario.disponible()
 
@@ -73,9 +77,12 @@ def requerimientos(lineas):
     """
     req = {}
     for pres, cant, con_insumos in lineas:
+        if pres.tipo in ("original", "decant"):
+            pres.save(update_fields=["inventario"])
         if pres.inventario_id:
             req[pres.inventario_id] = (
-                req.get(pres.inventario_id, Decimal("0")) + pres.consumo * cant
+                req.get(pres.inventario_id, Decimal("0"))
+                + pres.cantidad_inventario * cant
             )
         if con_insumos:
             for r in pres.insumos.all():
@@ -243,17 +250,98 @@ def obtener_articulo(perfume, categoria):
     unidad = "ml" if categoria == "liquido" else "unidad"
     sufijo = "líquido" if categoria == "liquido" else "originales"
     nombre = f"{perfume.marca} - {perfume.nombre} – {sufijo}"[:100]
-    inv, _ = Inventario.objects.get_or_create(
+    articulos = list(
+        Inventario.objects.filter(
+            perfume=perfume,
+            categoria=categoria,
+        ).order_by("pk")
+    )
+
+    if articulos:
+        con_existencia = [articulo for articulo in articulos if articulo.cantidad > 0]
+        if len(con_existencia) == 1:
+            inv = con_existencia[0]
+        elif len(articulos) == 1:
+            inv = articulos[0]
+        else:
+            ids = ", ".join(str(articulo.pk) for articulo in articulos)
+            raise ArticuloInventarioAmbiguo(
+                f"Hay varios artículos de inventario para {perfume} "
+                f"({categoria}; IDs: {ids}). Deja uno solo asociado a ese perfume "
+                "y categoría antes de continuar."
+            )
+
+        if inv.unidad != unidad:
+            raise ArticuloInventarioAmbiguo(
+                f'El artículo "{inv.nombre}" debe manejarse en {unidad}, '
+                f'pero está configurado en {inv.unidad}.'
+            )
+        _sincronizar_presentaciones(perfume, categoria, inv)
+        return inv
+
+    inv, creado = Inventario.objects.get_or_create(
         nombre=nombre,
         defaults={"unidad": unidad, "categoria": categoria, "perfume": perfume},
     )
+    if not creado and (
+        inv.perfume_id not in (None, perfume.pk)
+        or inv.categoria not in (categoria, "otro")
+        or (inv.cantidad > 0 and inv.unidad != unidad)
+    ):
+        raise ArticuloInventarioAmbiguo(
+            f'El nombre "{nombre}" ya pertenece a un artículo con otra '
+            "configuración. Revisa su perfume, categoría y unidad."
+        )
+    if not creado and (
+        inv.perfume_id is None or inv.categoria != categoria or inv.unidad != unidad
+    ):
+        inv.perfume = perfume
+        inv.categoria = categoria
+        inv.unidad = unidad
+        inv.save(update_fields=["perfume", "categoria", "unidad", "updated_at"])
+    _sincronizar_presentaciones(perfume, categoria, inv)
     return inv
 
 
+def _sincronizar_presentaciones(perfume, categoria, inventario):
+    from catalogo.models import Presentacion
+
+    tipo = "decant" if categoria == "liquido" else "original"
+    presentaciones = list(
+        Presentacion.objects.filter(perfume=perfume, tipo=tipo).only(
+            "id", "inventario_id"
+        )
+    )
+    for presentacion in presentaciones:
+        presentacion.inventario_id = inventario.pk
+    if presentaciones:
+        Presentacion.objects.bulk_update(
+            presentaciones,
+            ["inventario"],
+        )
+
+
 @transaction.atomic
-def abrir_botella(perfume, ml_botella, nota="Botella abierta para decants"):
-    """Convierte 1 original cerrado en ml de líquido. No se cuenta dos veces."""
+def abrir_botella(
+    perfume,
+    ml_botella,
+    nota="Botella abierta para decants",
+    botellas=1,
+):
+    """Convierte botellas originales cerradas en ml de líquido."""
+    ml_botella = Decimal(str(ml_botella))
+    if botellas < 1 or ml_botella <= 0:
+        raise ValueError("Indica una cantidad y un volumen de botella válidos.")
+
     orig = obtener_articulo(perfume, "original")
     liq = obtener_articulo(perfume, "liquido")
-    registrar_movimiento(orig.pk, -1, "conversion", tipo="salida", nota=nota)
-    registrar_movimiento(liq.pk, ml_botella, "conversion", tipo="entrada", nota=nota)
+    registrar_movimiento(
+        orig.pk, -botellas, "apertura", tipo="salida", nota=nota
+    )
+    registrar_movimiento(
+        liq.pk,
+        botellas * ml_botella,
+        "apertura",
+        tipo="entrada",
+        nota=nota,
+    )

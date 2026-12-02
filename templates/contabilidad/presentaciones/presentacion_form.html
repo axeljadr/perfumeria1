@@ -46,44 +46,25 @@
                     <hr>
                     <h6><i class="fas fa-warehouse"></i> Inventario</h6>
 
-                    <div class="mb-3 form-check">
-                        {{ form.controlar_inventario }}
-                        <label class="form-check-label" for="{{ form.controlar_inventario.id_for_label }}">
-                            {{ form.controlar_inventario.label }}
-                        </label>
-                        <div class="text-muted small">{{ form.controlar_inventario.help_text }}</div>
-                    </div>
-
-                    <div id="bloqueManual" class="mb-3">
-                        <label for="{{ form.stock.id_for_label }}" class="form-label"><i class="fas fa-cubes"></i> Stock (manual)</label>
-                        {{ form.stock }}
-                        {% if form.stock.errors %}<div class="text-danger small">{{ form.stock.errors }}</div>{% endif %}
-                    </div>
-
-                    <div id="bloqueInventario" class="mb-3" style="display:none;">
+                    <div id="bloqueInventario" class="mb-3">
                         {% if presentacion.inventario_id %}
                         <div class="alert alert-light border">
                             Artículo: <strong>{{ presentacion.inventario.nombre }}</strong><br>
-                            Consumo por unidad: <strong>{{ presentacion.consumo|floatformat:"-2" }} {{ presentacion.inventario.unidad }}</strong><br>
+                            Cantidad por unidad vendida: <strong>{{ presentacion.cantidad_inventario|floatformat:"-2" }} {{ presentacion.inventario.unidad }}</strong><br>
                             Disponible para vender: <strong>{{ presentacion.stock_disponible }}</strong>
                         </div>
                         {% else %}
                         <div class="alert alert-light border">
-                            Al guardar se ligará automáticamente al artículo del perfume según el tipo.
+                            Las presentaciones originales y decants se ligan automáticamente al inventario correspondiente.
                         </div>
                         {% endif %}
 
-                        <details {% if form.inventario.errors or form.consumo.errors %}open{% endif %}>
+                        <details {% if form.inventario.errors %}open{% endif %}>
                             <summary class="small text-muted mb-2">Avanzado (set, miniatura u otro)</summary>
                             <div class="mb-2">
                                 <label class="form-label" for="{{ form.inventario.id_for_label }}">Artículo de inventario</label>
                                 {{ form.inventario }}
                                 {% if form.inventario.errors %}<div class="text-danger small">{{ form.inventario.errors }}</div>{% endif %}
-                            </div>
-                            <div class="mb-2">
-                                <label class="form-label" for="{{ form.consumo.id_for_label }}">Consumo por unidad vendida</label>
-                                {{ form.consumo }}
-                                {% if form.consumo.errors %}<div class="text-danger small">{{ form.consumo.errors }}</div>{% endif %}
                             </div>
                         </details>
                     </div>
@@ -137,16 +118,4 @@
         </div>
     </div>
 </div>
-{% endblock %}
-
-{% block extra_js %}
-<script>
-    const chk = document.getElementById('{{ form.controlar_inventario.id_for_label }}');
-    function alternarInventario() {
-        document.getElementById('bloqueManual').style.display = chk.checked ? 'none' : '';
-        document.getElementById('bloqueInventario').style.display = chk.checked ? '' : 'none';
-    }
-    chk.addEventListener('change', alternarInventario);
-    alternarInventario();
-</script>
 {% endblock %}

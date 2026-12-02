@@ -3,6 +3,7 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.db.models import Q, Case, When, Value, BooleanField
 from .models import Perfume, FamiliaOlfativa, Acorde, Nota, Presentacion
 from .forms import PerfumeForm, FamiliaOlfativaForm, AcordeForm, NotaForm, PresentacionForm
+from contabilidad.servicios_inventario import ArticuloInventarioAmbiguo
 from django.shortcuts import render
 from django.utils import timezone
 from datetime import timedelta
@@ -331,8 +332,12 @@ def presentacion_crear(request, perfume_pk):
         if form.is_valid():
             presentacion = form.save(commit=False)
             presentacion.perfume = perfume
-            presentacion.save()
-            return redirect('detalle_perfume', pk=perfume.pk)
+            try:
+                presentacion.save()
+            except ArticuloInventarioAmbiguo as e:
+                form.add_error(None, str(e))
+            else:
+                return redirect('detalle_perfume', pk=perfume.pk)
     else:
         form = PresentacionForm()
     return render(request, 'presentacion_form.html', {
@@ -349,8 +354,12 @@ def presentacion_editar(request, pk):
     if request.method == 'POST':
         form = PresentacionForm(request.POST, instance=presentacion)
         if form.is_valid():
-            form.save()
-            return redirect('detalle_perfume', pk=perfume.pk)
+            try:
+                form.save()
+            except ArticuloInventarioAmbiguo as e:
+                form.add_error(None, str(e))
+            else:
+                return redirect('detalle_perfume', pk=perfume.pk)
     else:
         form = PresentacionForm(instance=presentacion)
     return render(request, 'presentacion_form.html', {

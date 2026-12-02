@@ -22,7 +22,7 @@ class PerfumeForm(forms.ModelForm):
 class PresentacionForm(forms.ModelForm):
     class Meta:
         model = Presentacion
-        fields = ['tipo', 'volumen_ml', 'precio', 'stock', 'activo']
+        fields = ['tipo', 'volumen_ml', 'precio', 'activo']
 
 
 # Formset para agregar varias presentaciones al mismo tiempo
@@ -57,8 +57,3 @@ class NotaForm(forms.ModelForm):
         widgets = {
             'color': forms.TextInput(attrs={'type': 'color'}),
         }
-
-class PresentacionForm(forms.ModelForm):
-    class Meta:
-        model = Presentacion
-        fields = ['tipo', 'volumen_ml', 'precio', 'stock', 'activo']

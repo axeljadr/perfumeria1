@@ -10,7 +10,10 @@ from django.contrib.auth.decorators import login_required
 from django.utils import timezone
 import uuid
 from .servicios import descontar_pedido, devolver_pedido
-from contabilidad.servicios_inventario import SinExistencia
+from contabilidad.servicios_inventario import (
+    ArticuloInventarioAmbiguo,
+    SinExistencia,
+)
 from django_ratelimit.decorators import ratelimit
 
 
@@ -58,7 +61,7 @@ def crear_pedido(request):
                     for deleted in formset.deleted_objects:
                         deleted.delete()
                     descontar_pedido(pedido)
-            except SinExistencia as e:
+            except (SinExistencia, ArticuloInventarioAmbiguo) as e:
                 form.add_error(None, str(e))
             else:
                 if not pedido.codigo_qr:

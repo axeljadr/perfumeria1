@@ -198,7 +198,6 @@
                 <th class="th-dark">ML</th>
                 <th class="th-decant">Precio calculado ($)</th>
                 <th class="th-dark">Precio venta ($)</th>
-                <th class="th-dark">Stock</th>
                 <th class="th-dark">Activo</th>
                 <th class="th-dark"></th>
               </tr>
@@ -313,7 +312,6 @@ function crearFila(data = {}) {
   const tipo   = data.tipo      || 'decant';
   const vol    = data.volumen_ml|| '';
   const precio = data.precio    || '';
-  const stock  = data.stock     ?? 0;
   const activo = data.activo    !== undefined ? data.activo : true;
   const esNueva = !data.id;
 
@@ -331,7 +329,6 @@ function crearFila(data = {}) {
     <td><input type="text" name="volumen_ml[]" class="input-sm-tabla vol-input" value="${vol}" placeholder="ml" required style="width:55px"></td>
     ${precioCalculado}
     <td><input type="number" name="precio[]" class="input-final precio-venta-input" value="${precio}" step="0.01" min="0" required></td>
-    <td><input type="number" name="stock[]" class="input-sm-tabla" value="${stock}" min="0" required style="width:60px"></td>
     <td class="text-center">
       <select name="activo[]" class="form-select form-select-sm" style="width:70px">
         <option value="1" ${activo?'selected':''}>✅</option>
@@ -482,7 +479,6 @@ document.getElementById('btn-generar-decants').addEventListener('click', functio
             tipo: 'decant',
             volumen_ml: ml,
             precio: r.final,
-            stock: 0,
             activo: true,
           });
           document.getElementById('tabla-body').insertAdjacentHTML('beforeend', nuevaFila);

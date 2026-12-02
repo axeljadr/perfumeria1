@@ -56,6 +56,7 @@ class PresentacionInline(admin.TabularInline):
     model = Presentacion
     extra = 1
     fields = ['tipo', 'volumen_ml', 'precio', 'stock', 'activo']
+    readonly_fields = ('stock',)
 
 
 @admin.register(Presentacion)

@@ -16,8 +16,15 @@ def descontar_pedido(pedido):
     consumos = defaultdict(Decimal)
     for item in pedido.items.select_related("presentacion"):
         p = item.presentacion
-        if p.inventario_id and p.consumo:
-            consumos[(p.inventario_id, "venta")] += p.consumo * item.cantidad
+        if p.tipo in ("original", "decant"):
+            p.save(update_fields=["inventario"])
+        cantidad = (
+            Decimal(item.cantidad)
+            if p.tipo == "original"
+            else p.cantidad_inventario * item.cantidad
+        )
+        if p.inventario_id and cantidad > 0:
+            consumos[(p.inventario_id, "venta")] += cantidad
         if pedido.con_insumos:
             for r in PresentacionInsumo.objects.filter(presentacion=p):
                 consumos[(r.inventario_id, "insumo_pedido")] += (

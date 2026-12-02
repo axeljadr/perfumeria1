@@ -6,7 +6,13 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.core.paginator import Paginator
 from django.db import transaction
 
-from .servicios_inventario import registrar_movimiento, obtener_articulo, SinExistencia
+from .servicios_inventario import (
+    ArticuloInventarioAmbiguo,
+    abrir_botella,
+    registrar_movimiento,
+    obtener_articulo,
+    SinExistencia,
+)
 from django.utils import timezone
 from decimal import Decimal, InvalidOperation, ROUND_CEILING
 from django.http import JsonResponse, HttpResponse
@@ -61,11 +67,13 @@ def dashboard(request):
         estado='en_proceso'
     ).count()
     
-    # Stock bajo (presentaciones con stock < 5)
-    stock_bajo = Presentacion.objects.filter(
-        stock__lt=5,
-        activo=True
-    ).select_related('perfume')[:10]
+    stock_bajo = [
+        presentacion
+        for presentacion in Presentacion.objects.filter(
+            activo=True
+        ).select_related("perfume", "inventario")
+        if presentacion.stock < 5
+    ][:10]
     
     # Totales
     total_perfumes = Perfume.objects.filter(activo=True).count()
@@ -267,10 +275,11 @@ def presentacion_list(request):
     if tipo:
         presentaciones = presentaciones.filter(tipo=tipo)
     
+    presentaciones = list(presentaciones)
     context = {
         'presentaciones': presentaciones,
         'perfumes': Perfume.objects.filter(activo=True),
-        'total_stock': presentaciones.aggregate(Sum('stock'))['stock__sum'] or 0, 
+        'total_stock': sum(p.stock for p in presentaciones),
     }
     
     return render(request, 'contabilidad/presentaciones/presentacion_list.html', context)
@@ -285,11 +294,15 @@ def presentacion_update(request, pk):
     formset = PresentacionInsumoFormSet(request.POST or None, instance=presentacion)
 
     if request.method == "POST" and form.is_valid() and formset.is_valid():
-        with transaction.atomic():
-            form.save()
-            formset.save()
-        messages.success(request, "Presentación actualizada.")
-        return redirect("contabilidad:presentacion_list")
+        try:
+            with transaction.atomic():
+                form.save()
+                formset.save()
+        except ArticuloInventarioAmbiguo as e:
+            form.add_error(None, str(e))
+        else:
+            messages.success(request, "Presentación actualizada.")
+            return redirect("contabilidad:presentacion_list")
 
     return render(
         request,
@@ -323,7 +336,6 @@ def presentacion_batch_create(request):
         tipos = request.POST.getlist('tipo[]')
         volumenes = request.POST.getlist('volumen_ml[]')
         precios = request.POST.getlist('precio[]')
-        stocks = request.POST.getlist('stock[]')
         activos = request.POST.getlist('activo[]')
         eliminados = request.POST.getlist('eliminar[]')
 
@@ -351,11 +363,10 @@ def presentacion_batch_create(request):
                 tipos,
                 volumenes,
                 precios,
-                stocks,
                 activos,
             )
 
-            for i, (pres_id, tipo, volumen, precio, stock, activo) in enumerate(filas, start=1):
+            for i, (pres_id, tipo, volumen, precio, activo) in enumerate(filas, start=1):
                 volumen = str(volumen).strip()
 
                 try:
@@ -378,15 +389,6 @@ def presentacion_batch_create(request):
                     errores.append(f'Fila {i}: el precio de venta no es válido.')
                     continue
 
-                try:
-                    stock_val = int(stock)
-
-                    if stock_val < 0:
-                        raise ValueError
-                except (ValueError, TypeError):
-                    errores.append(f'Fila {i}: el stock no es válido.')
-                    continue
-
                 activo_val = activo == '1'
 
                 if pres_id:
@@ -399,7 +401,6 @@ def presentacion_batch_create(request):
                         presentacion.tipo = tipo
                         presentacion.volumen_ml = volumen_val
                         presentacion.precio = precio_val
-                        presentacion.stock = stock_val
                         presentacion.activo = activo_val
 
                         # No se modifica precio_automatico aquí:
@@ -412,21 +413,26 @@ def presentacion_batch_create(request):
                         errores.append(
                             f'Fila {i}: la presentación seleccionada no pertenece a este perfume.'
                         )
+                    except ArticuloInventarioAmbiguo as e:
+                        errores.append(f"Fila {i}: {e}")
 
                 else:
                     # No se guardan costos de bolsa, jeringa, líquido ni porcentaje.
                     # Solo se guarda el precio final de venta que quedó en la tabla.
-                    _, creada = Presentacion.objects.get_or_create(
-                        perfume=perfume,
-                        tipo=tipo,
-                        volumen_ml=volumen_val,
-                        defaults={
-                            'precio': precio_val,
-                            'stock': stock_val,
-                            'activo': activo_val,
-                            'precio_automatico': False,
-                        },
-                    )
+                    try:
+                        _, creada = Presentacion.objects.get_or_create(
+                            perfume=perfume,
+                            tipo=tipo,
+                            volumen_ml=volumen_val,
+                            defaults={
+                                'precio': precio_val,
+                                'activo': activo_val,
+                                'precio_automatico': False,
+                            },
+                        )
+                    except ArticuloInventarioAmbiguo as e:
+                        errores.append(f"Fila {i}: {e}")
+                        continue
 
                     if creada:
                         creadas += 1
@@ -872,15 +878,18 @@ def generar_reporte(request, params):
         template = 'contabilidad/reportes/reporte_resultado.html'
     
     elif tipo == 'inventario':
-        presentaciones = Presentacion.objects.filter(activo=True).select_related('perfume')
-        stock_bajo = presentaciones.filter(stock__lt=5)
+        presentaciones = list(
+            Presentacion.objects.filter(activo=True)
+            .select_related('perfume', 'inventario')
+        )
+        stock_bajo = [p for p in presentaciones if p.stock < 5]
         
         context.update({
             'titulo': 'Reporte de Inventario',
             'datos': presentaciones,
             'stock_bajo': stock_bajo,
             'totales': {
-                'stock_total': presentaciones.aggregate(Sum('stock'))['stock__sum'] or 0,
+                'stock_total': sum(p.stock for p in presentaciones),
                 'valor_total': 0,  # Calcular según tu lógica
             }
         })
@@ -1077,16 +1086,8 @@ def inventario_abrir_botella(request):
         ml = form.cleaned_data["ml_por_botella"]
         nota = form.cleaned_data["nota"] or "Botella abierta para decants"
         try:
-            with transaction.atomic():
-                original = obtener_articulo(perfume, "original")
-                liquido = obtener_articulo(perfume, "liquido")
-                registrar_movimiento(
-                    original.pk, -n, "apertura", tipo="salida", nota=nota
-                )
-                registrar_movimiento(
-                    liquido.pk, n * ml, "apertura", tipo="entrada", nota=nota
-                )
-        except SinExistencia as e:
+            abrir_botella(perfume, ml, nota=nota, botellas=n)
+        except (SinExistencia, ArticuloInventarioAmbiguo) as e:
             messages.error(request, str(e))
         else:
             messages.success(

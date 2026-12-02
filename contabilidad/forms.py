@@ -13,7 +13,6 @@ from .models import (
 from catalogo.models import Perfume, Presentacion
 from decimal import Decimal, InvalidOperation
 from django.forms import inlineformset_factory
-from .servicios_inventario import obtener_articulo
 
 
 # ============================================================
@@ -71,22 +70,14 @@ class CompraProcesarForm(forms.Form):
 class PresentacionForm(forms.ModelForm):
     """Formulario para gestionar presentaciones"""
 
-    controlar_inventario = forms.BooleanField(
-        required=False,
-        label="Controlar con inventario",
-        help_text='Originales usan "originales" del perfume; decants usan su líquido (ml).',
-    )
-
     class Meta:
         model = Presentacion
         fields = [
             "tipo",
             "volumen_ml",
             "precio",
-            "stock",
             "activo",
             "inventario",
-            "consumo",
         ]
         widgets = {
             "volumen_ml": forms.TextInput(attrs={"placeholder": "Ej: 3, 5, 10, 100"}),
@@ -98,11 +89,6 @@ class PresentacionForm(forms.ModelForm):
         self.fields["inventario"].queryset = Inventario.objects.filter(
             activo=True
         ).order_by("nombre")
-        self.fields["consumo"].required = False
-        if self.instance.pk:
-            self.fields["controlar_inventario"].initial = bool(
-                self.instance.inventario_id
-            )
         for name, f in self.fields.items():
             if isinstance(f.widget, forms.CheckboxInput):
                 f.widget.attrs["class"] = "form-check-input"
@@ -121,8 +107,6 @@ class PresentacionForm(forms.ModelForm):
 
     def clean(self):
         data = super().clean()
-        if not data.get("controlar_inventario"):
-            return data
         tipo = data.get("tipo")
         if tipo == "decant":
             try:
@@ -138,22 +122,12 @@ class PresentacionForm(forms.ModelForm):
                 self.add_error(
                     "inventario", "Elige el artículo de inventario (Avanzado)."
                 )
-            if not data.get("consumo") or data["consumo"] <= 0:
-                self.add_error("consumo", "Indica cuánto consume cada unidad vendida.")
         return data
 
     def save(self, commit=True):
         obj = super().save(commit=False)
-        if not self.cleaned_data.get("controlar_inventario"):
-            obj.inventario = None
-        elif obj.tipo == "original":
-            obj.inventario = obtener_articulo(obj.perfume, "original")
-            obj.consumo = Decimal("1")
-        elif obj.tipo == "decant":
-            obj.inventario = obtener_articulo(obj.perfume, "liquido")
-            obj.consumo = Decimal(str(obj.volumen_ml))
-        elif obj.consumo is None:
-            obj.consumo = Decimal("1")
+        if obj.tipo not in ("original", "decant"):
+            obj.inventario = self.cleaned_data.get("inventario")
         # Si el precio se edita a mano deja de ser el calculado automáticamente
         if "precio" in self.changed_data:
             obj.precio_automatico = False
@@ -423,7 +397,12 @@ class AjusteInventarioForm(forms.Form):
             self.add_error("cantidad", "La cantidad debe ser mayor a 0.") 
 
 class AbrirBotellaForm(forms.Form):
-    perfume = forms.ModelChoiceField(queryset=Perfume.objects.none(), label='Perfume')
+    perfume = forms.ModelChoiceField(
+        queryset=Perfume.objects.filter(
+            inventarios__cantidad__gt=0
+        ).distinct(),
+        label='Perfume'
+    )
     botellas = forms.IntegerField(min_value=1, initial=1, label='Botellas a abrir')
     ml_por_botella = forms.DecimalField(
         min_value=1, max_digits=8, decimal_places=2, initial=100, label='ml por botella'
@@ -432,6 +411,11 @@ class AbrirBotellaForm(forms.Form):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['perfume'].queryset = Perfume.objects.filter(activo=True).order_by('marca', 'nombre')
+        self.fields['perfume'].queryset = Perfume.objects.filter(
+            activo=True,
+            inventarios__categoria="original",
+            inventarios__unidad="unidad",
+            inventarios__cantidad__gt=0,
+        ).distinct().order_by('marca', 'nombre')
         self.fields['perfume'].label_from_instance = lambda p: f'{p.marca} — {p.nombre}'
         _estilo(self)

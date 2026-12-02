@@ -1,4 +1,5 @@
 from django.db import models
+from decimal import Decimal
 import colorsys
 from cloudinary.models import CloudinaryField
 from PIL import Image
@@ -214,7 +215,6 @@ class Presentacion(models.Model):
     tipo = models.CharField(max_length=20, choices=TIPO_CHOICES)
     volumen_ml = models.CharField(max_length=20)
     precio = models.DecimalField(max_digits=10, decimal_places=2)
-    stock = models.PositiveIntegerField(default=0)
     activo = models.BooleanField(default=True)
     precio_automatico = models.BooleanField(default=False, blank=True, null=True)
     inventario = models.ForeignKey(
@@ -225,22 +225,48 @@ class Presentacion(models.Model):
         related_name="presentaciones",
         verbose_name="Artículo de inventario",
     )
-    consumo = models.DecimalField(
-        max_digits=8,
-        decimal_places=2,
-        default=1,
-        help_text="Unidades o ml que descuenta de su artículo (decant 3 ml = 3; original = 1).",
-    )
 
     def stock_disponible(self):
-        """Stock vendible: si no tiene inventario ligado, usa el campo stock anterior."""
+        """Unidades vendibles calculadas desde el inventario relacionado."""
         if not self.inventario_id:
-            return self.stock
-        if self.consumo <= 0:
+            return 0
+        cantidad_inventario = self.cantidad_inventario
+        if cantidad_inventario <= 0:
             return 0
         from contabilidad.servicios_inventario import disponible
 
-        return int(disponible(self.inventario) // self.consumo)
+        return int(disponible(self.inventario) // cantidad_inventario)
+
+    @property
+    def cantidad_inventario(self):
+        """Cantidad que se descuenta por unidad vendida, derivada de su volumen."""
+        if self.tipo == "original":
+            return Decimal("1")
+        return Decimal(str(self.volumen_ml))
+
+    @property
+    def stock(self):
+        return self.stock_disponible()
+
+    @property
+    def disponible(self):
+        return self.stock_disponible() > 0
+
+    def save(self, *args, **kwargs):
+        vinculo_automatico = False
+        if self.perfume_id and self.tipo in ("original", "decant"):
+            from contabilidad.servicios_inventario import obtener_articulo
+
+            if self.tipo == "original":
+                self.inventario = obtener_articulo(self.perfume, "original")
+            else:
+                self.inventario = obtener_articulo(self.perfume, "liquido")
+            vinculo_automatico = True
+        if vinculo_automatico and kwargs.get("update_fields") is not None:
+            kwargs["update_fields"] = set(kwargs["update_fields"]) | {
+                "inventario",
+            }
+        super().save(*args, **kwargs)
 
     
     @property
