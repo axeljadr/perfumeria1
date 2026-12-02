@@ -9,6 +9,8 @@ from .forms import PedidoApartadoForm, PedidoApartadoItemFormSet, PagoApartadoFo
 from django.contrib.auth.decorators import login_required
 from django.utils import timezone
 import uuid
+from .servicios import descontar_pedido, devolver_pedido
+from contabilidad.servicios_inventario import SinExistencia
 from django_ratelimit.decorators import ratelimit
 
 
@@ -38,45 +40,50 @@ def lista_pedidos(request):
 @staff_member_required
 @transaction.atomic
 def crear_pedido(request):
-    if request.method == 'POST':
+    if request.method == "POST":
         form = PedidoApartadoForm(request.POST)
-        formset = PedidoApartadoItemFormSet(request.POST, prefix='items')
+        formset = PedidoApartadoItemFormSet(request.POST, prefix="items")
         if form.is_valid() and formset.is_valid():
-            pedido = form.save()  # ← guarda primero el pedido (genera folio + token + QR)
-
-            # ← ahora sí asigna el pedido al formset y guarda
-            formset.instance = pedido
-            items = formset.save(commit=False)
-            for item in items:
-                item.pedido = pedido
-                if not item.precio_unitario:
-                    item.precio_unitario = item.presentacion.precio
-                item.save()
-            for deleted in formset.deleted_objects:
-                deleted.delete()
-
-            # Regenerar el QR ahora que los ítems ya existen
-            # (el modelo lo genera en save(), pero aquí lo forzamos
-            # por si la URL pública necesita estar ya guardada).
-            if not pedido.codigo_qr:
-                pedido.generar_codigo_qr()
-                pedido.save(update_fields=['codigo_qr'])
-
-            messages.success(request, f'Pedido {pedido.folio} creado correctamente.')
-            return redirect('apartados:detalle', pk=pedido.pk)
+            try:
+                # El savepoint revierte el pedido completo si falta existencia
+                with transaction.atomic():
+                    pedido = form.save()
+                    formset.instance = pedido
+                    items = formset.save(commit=False)
+                    for item in items:
+                        item.pedido = pedido
+                        if not item.precio_unitario:
+                            item.precio_unitario = item.presentacion.precio
+                        item.save()
+                    for deleted in formset.deleted_objects:
+                        deleted.delete()
+                    descontar_pedido(pedido)
+            except SinExistencia as e:
+                form.add_error(None, str(e))
+            else:
+                if not pedido.codigo_qr:
+                    pedido.generar_codigo_qr()
+                    pedido.save(update_fields=["codigo_qr"])
+                messages.success(
+                    request, f"Pedido {pedido.folio} creado correctamente."
+                )
+                return redirect("apartados:detalle", pk=pedido.pk)
     else:
         form = PedidoApartadoForm()
         formset = PedidoApartadoItemFormSet(
-            prefix='items',
-            queryset=PedidoApartadoItem.objects.none()
+            prefix="items", queryset=PedidoApartadoItem.objects.none()
         )
 
-    presentaciones = Presentacion.objects.filter(activo=True).select_related('perfume')
-    return render(request, 'apartados/crear.html', {
-        'form': form,
-        'formset': formset,
-        'presentaciones': presentaciones,
-    })
+    presentaciones = Presentacion.objects.filter(activo=True).select_related("perfume")
+    return render(
+        request,
+        "apartados/crear.html",
+        {
+            "form": form,
+            "formset": formset,
+            "presentaciones": presentaciones,
+        },
+    )
 
 
 def detalle_pedido(request, pk):
@@ -147,24 +154,35 @@ def cambiar_estado(request, pk):
     estados_validos = dict(PedidoApartado.ESTADO_CHOICES)
 
     if nuevo_estado not in estados_validos:
-        messages.error(request, 'El estado seleccionado no es válido.')
-        return redirect('apartados:detalle', pk=pedido.pk)
+        messages.error(request, "El estado seleccionado no es válido.")
+        return redirect("apartados:detalle", pk=pedido.pk)
 
-    pedido.estado = nuevo_estado
+    if pedido.estado == "cancelado" and nuevo_estado != "cancelado":
+        messages.error(
+            request, "Un pedido cancelado no se puede reabrir. Crea uno nuevo."
+        )
+        return redirect("apartados:detalle", pk=pedido.pk)
 
-    # Al entregar, se crea un QR si todavía no existe.
-    if nuevo_estado == 'entregado' and not pedido.codigo_qr:
-        pedido.generar_codigo_qr()
-        pedido.save(update_fields=['estado', 'codigo_qr'])
-    else:
-        pedido.save(update_fields=['estado'])
+    with transaction.atomic():
+        if nuevo_estado == "cancelado" and pedido.estado != "cancelado":
+            devolver_pedido(pedido)
+            if pedido.total_pagado > 0:
+                messages.warning(
+                    request,
+                    "El pedido tiene pagos registrados. El reembolso al cliente es manual.",
+                )
+
+        pedido.estado = nuevo_estado
+        if nuevo_estado == "entregado" and not pedido.codigo_qr:
+            pedido.generar_codigo_qr()
+            pedido.save(update_fields=["estado", "codigo_qr"])
+        else:
+            pedido.save(update_fields=["estado"])
 
     messages.success(
-        request,
-        f'Pedido {pedido.folio} actualizado a: {pedido.get_estado_display()}.'
+        request, f"Pedido {pedido.folio} actualizado a: {pedido.get_estado_display()}."
     )
-
-    return redirect('apartados:detalle', pk=pedido.pk)
+    return redirect("apartados:detalle", pk=pedido.pk)
 
 
 @staff_member_required
@@ -211,7 +229,7 @@ def buscar_presentaciones(request):
                 f'{presentacion.volumen_ml} ml'
             ),
             'precio': str(presentacion.precio),
-            'stock': presentacion.stock,
+            'stock': float(presentacion.stock_disponible()),
         })
 
     return JsonResponse(resultados, safe=False)
@@ -299,11 +317,13 @@ def eliminar_pedido(request, pk):
         )
         return redirect('apartados:detalle', pk=pedido.pk)
 
-    if request.method == 'POST':
+    if request.method == "POST":
         folio = pedido.folio
-        pedido.delete()
-        messages.success(request, f'Pedido {folio} eliminado correctamente.')
-        return redirect('apartados:lista_pedidos')
+        with transaction.atomic():
+            devolver_pedido(pedido)
+            pedido.delete()
+        messages.success(request, f"Pedido {folio} eliminado correctamente.")
+        return redirect("apartados:lista_pedidos")
 
     return redirect('apartados:detalle', pk=pedido.pk)
 

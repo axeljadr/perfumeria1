@@ -31,6 +31,8 @@ class PedidoApartado(models.Model):
         null=True,
         verbose_name='Código QR',
     )
+    con_insumos = models.BooleanField(default=False, verbose_name="Con insumos")
+    inventario_descontado = models.BooleanField(default=False, editable=False)
     cliente_nombre = models.CharField(max_length=150, verbose_name='Nombre del cliente')
     cliente_telefono = models.CharField(max_length=20, blank=True, verbose_name='Teléfono')
     cliente_ref = models.CharField(max_length=100, blank=True, verbose_name='Referencia / Red social')

@@ -13,6 +13,32 @@ class Inventario(models.Model):
         ('unidad', 'Unidad'),
         ('ml', 'Mililitro'),
     ]
+    CATEGORIA_CHOICES = [
+        ("original", "Perfume original"),
+        ("liquido", "Líquido para decants"),
+        ("insumo", "Insumo"),
+        ("empaque", "Empaque"),
+        ("regalo", "Regalo / muestra"),
+        ("otro", "Otro"),
+    ]
+    categoria = models.CharField(
+        max_length=20, choices=CATEGORIA_CHOICES, default="otro"
+    )
+    perfume = models.ForeignKey(
+        Perfume,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="inventarios",
+    )
+
+    def reservado(self):
+        return self.reservas.filter(
+            estado="activa", expira_en__gt=timezone.now()
+        ).aggregate(t=models.Sum("cantidad"))["t"] or Decimal("0")
+
+    def disponible(self):
+        return self.cantidad - self.reservado()
     
     nombre = models.CharField(max_length=100, unique=True)
     cantidad = models.DecimalField(max_digits=12, decimal_places=2, default=0)
@@ -35,7 +61,7 @@ class Inventario(models.Model):
 
 class ConfiguracionDecant(models.Model):
     bolsa_costo = models.DecimalField(max_digits=10, decimal_places=2, default=10.00)
-    jeringa_costo = models.DecimalField(max_digits=10, decimal_places=2, default=5.00)
+    jeringa_costo = models.DecimalField(max_digits=10, decimal_places=2, default=10.00)
     porcentaje_ganancia = models.DecimalField(max_digits=5, decimal_places=2, default=25.00)  # 25%
     redondeo_terminacion = models.CharField(max_length=1, default='5')  # '5' o '0'
     
@@ -59,7 +85,7 @@ class ConfiguracionDecant(models.Model):
         if not config:
             config = cls.objects.create(
                 bolsa_costo=10.00,
-                jeringa_costo=5.00,
+                jeringa_costo=10.00,
                 porcentaje_ganancia=25.00,
                 redondeo_terminacion='5',
             )
@@ -159,12 +185,23 @@ class Compra(models.Model):
             precios[ml] = precio_redondeado
         
         return precios
+
+    def movimiento_inventario(self):
+        return (
+            MovimientoInventario.objects.filter(
+                referencia_tipo="compra", referencia_id=self.pk, motivo="compra"
+            )
+            .select_related("inventario")
+            .first()
+        )
     
     def procesar_compra(self):
         if self.estado == 'completada':
             raise ValueError('Esta compra ya fue procesada.')
         if self.estado == 'cancelada':
             raise ValueError('No se puede procesar una compra cancelada.')
+
+        from .servicios_inventario import aplicar_compra  # import local: evita ciclo
 
         with transaction.atomic():
             concepto, _ = Concepto.objects.get_or_create(
@@ -188,6 +225,9 @@ class Compra(models.Model):
             self.movimiento_contable = movimiento
             self.estado = 'completada'
             self.save(update_fields=['movimiento_contable', 'estado'])
+
+            # Suma las unidades al inventario de originales (idempotente)
+            aplicar_compra(self)
 
         return movimiento
 
@@ -263,163 +303,94 @@ class Movimiento(models.Model):
 
 
 
-class HistorialPrecios(models.Model):
-    """
-    Guarda el historial de cambios en los precios
-    Para auditoría y seguimiento
-    """
-    perfume = models.ForeignKey(
-        Perfume, 
-        on_delete=models.CASCADE, 
-        related_name='historial_precios'
-    )
-    presentacion = models.ForeignKey(
-        Presentacion, 
-        on_delete=models.CASCADE, 
-        related_name='historial_precios'
-    )
-    precio_anterior = models.DecimalField(max_digits=10, decimal_places=2)
-    precio_nuevo = models.DecimalField(max_digits=10, decimal_places=2)
-    fecha_cambio = models.DateTimeField(auto_now_add=True)
-    motivo = models.CharField(max_length=255, blank=True, null=True)
-    usuario = models.CharField(max_length=100, blank=True, null=True)
-    
-    class Meta:
-        verbose_name = "historial de precio"
-        verbose_name_plural = "historial de precios"
-        ordering = ["-fecha_cambio"]
-    
-    def __str__(self):
-        return f"{self.perfume.nombre} - {self.presentacion.volumen_ml}ml: ${self.precio_anterior} → ${self.precio_nuevo}"
-    
+class MovimientoInventario(models.Model):
+    TIPO_CHOICES = [("entrada", "Entrada"), ("salida", "Salida"), ("ajuste", "Ajuste")]
 
-class CompraDecant(models.Model):
-    """Compra de decants para prueba/venta sin frasco completo"""
-    perfume = models.ForeignKey(
-        Perfume,
-        on_delete=models.PROTECT,
-        related_name='compras_decant'
+    inventario = models.ForeignKey(
+        Inventario, on_delete=models.PROTECT, related_name="movimientos"
     )
-    proveedor = models.CharField(max_length=200, blank=True, null=True)
-    volumen_ml = models.PositiveIntegerField(help_text="Volumen del decant en ml")
-    cantidad = models.PositiveIntegerField(default=1)
-    precio_unitario = models.DecimalField(max_digits=10, decimal_places=2)
-    costo_total = models.DecimalField(max_digits=12, decimal_places=2, editable=False)
-    fecha_compra = models.DateField(default=timezone.now)
-    notas = models.TextField(blank=True, null=True)
-    movimiento_contable = models.ForeignKey(
-        'Movimiento',
-        on_delete=models.SET_NULL,
-        null=True, blank=True,
-        related_name='compras_decant_asociadas'
+    tipo = models.CharField(max_length=10, choices=TIPO_CHOICES)
+    cantidad = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        help_text="Con signo: positivo suma, negativo resta.",
     )
-    created_at = models.DateTimeField(auto_now_add=True)
+    saldo_resultante = models.DecimalField(max_digits=12, decimal_places=2)
+    motivo = models.CharField(
+        max_length=40
+    )  # compra, venta, devolucion, saldo_inicial, muestra, ajuste...
+    referencia_tipo = models.CharField(
+        max_length=30, blank=True
+    )  # 'compra', 'pedido'...
+    referencia_id = models.PositiveIntegerField(null=True, blank=True)
+    nota = models.TextField(blank=True)
+    creado_en = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = "compra de decant"
-        verbose_name_plural = "compras de decants"
-        ordering = ['-fecha_compra']
+        ordering = ["-creado_en", "-id"]
+        indexes = [models.Index(fields=["referencia_tipo", "referencia_id"])]
 
     def __str__(self):
-        return f"Decant #{self.id} - {self.perfume.nombre} {self.volumen_ml}ml x{self.cantidad}"
-
-    def save(self, *args, **kwargs):
-        self.costo_total = self.cantidad * self.precio_unitario
-        super().save(*args, **kwargs)
-
-    def procesar(self):
-        """Agrega stock a la presentación decant correspondiente y crea movimiento"""
-        presentacion, _ = Presentacion.objects.get_or_create(
-            perfume=self.perfume,
-            tipo='decant',
-            volumen_ml=str(self.volumen_ml),
-            defaults={'precio': 0, 'stock': 0, 'activo': True, 'precio_automatico': False}
-        )
-        presentacion.stock += self.cantidad
-        presentacion.save()
-
-        concepto, _ = Concepto.objects.get_or_create(
-            nombre='Compra de decant',
-            defaults={'tipo': 'egreso'}
-        )
-        movimiento = Movimiento.objects.create(
-            concepto=concepto,
-            monto=self.costo_total,
-            cantidad=self.cantidad,
-            descripcion=f"Decant #{self.id} - {self.perfume.nombre} {self.volumen_ml}ml",
-            fecha=self.fecha_compra,
-            estado='confirmado',
-        )
-        self.movimiento_contable = movimiento
-        self.save()
-        return True
+        return f"{self.inventario.nombre}: {self.cantidad} ({self.motivo})"
 
 
-class CompraInsumo(models.Model):
-    """Compra de insumos: bolsas, frascos, jeringas, impresora, etc."""
-    CATEGORIA_CHOICES = [
-        ('empaque', 'Empaque (bolsas, cajas)'),
-        ('decant', 'Material decant (frascos, jeringas)'),
-        ('impresion', 'Impresión (impresora, cinta, etiquetas)'),
-        ('otro', 'Otro'),
+class ReservaInventario(models.Model):
+    ESTADO_CHOICES = [
+        ("activa", "Activa"),
+        ("consumida", "Consumida"),
+        ("liberada", "Liberada"),
     ]
 
-    nombre = models.CharField(max_length=200)
-    categoria = models.CharField(max_length=20, choices=CATEGORIA_CHOICES, default='otro')
-    proveedor = models.CharField(max_length=200, blank=True, null=True)
-    cantidad = models.DecimalField(max_digits=12, decimal_places=2, default=1)
-    precio_unitario = models.DecimalField(max_digits=10, decimal_places=2)
-    costo_total = models.DecimalField(max_digits=12, decimal_places=2, editable=False)
-    fecha_compra = models.DateField(default=timezone.now)
-    notas = models.TextField(blank=True, null=True)
-
-    # Opcional: vincular al inventario si quieres llevar stock
     inventario = models.ForeignKey(
-        Inventario,
-        on_delete=models.SET_NULL,
-        null=True, blank=True,
-        related_name='compras_insumo',
-        help_text="Vincula al inventario para actualizar stock automáticamente"
+        Inventario, on_delete=models.PROTECT, related_name="reservas"
     )
-    movimiento_contable = models.ForeignKey(
-        'Movimiento',
-        on_delete=models.SET_NULL,
-        null=True, blank=True,
-        related_name='compras_insumo_asociadas'
-    )
-    created_at = models.DateTimeField(auto_now_add=True)
+    cantidad = models.DecimalField(max_digits=12, decimal_places=2)
+    referencia_tipo = models.CharField(max_length=30)
+    referencia_id = models.PositiveIntegerField()
+    expira_en = models.DateTimeField()
+    estado = models.CharField(max_length=10, choices=ESTADO_CHOICES, default="activa")
+    creado_en = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = "compra de insumo"
-        verbose_name_plural = "compras de insumos"
-        ordering = ['-fecha_compra']
+        indexes = [models.Index(fields=["referencia_tipo", "referencia_id", "estado"])]
+
+    @property
+    def vigente(self):
+        return self.estado == "activa" and self.expira_en > timezone.now()
+
+
+class PresentacionInsumo(models.Model):
+    """Receta opcional: insumos que consume una presentación cuando se marca 'con insumos'."""
+
+    presentacion = models.ForeignKey(
+        Presentacion, on_delete=models.CASCADE, related_name="insumos"
+    )
+    inventario = models.ForeignKey(
+        Inventario, on_delete=models.PROTECT, related_name="usos_en_presentaciones"
+    )
+    cantidad = models.DecimalField(max_digits=8, decimal_places=2, default=1)
+
+    class Meta:
+        unique_together = ("presentacion", "inventario")
 
     def __str__(self):
-        return f"{self.nombre} x{self.cantidad} — ${self.costo_total}"
-
-    def save(self, *args, **kwargs):
-        self.costo_total = self.cantidad * self.precio_unitario
-        # Actualizar inventario si está vinculado
-        if self.inventario and not self.pk:  # solo en creación
-            self.inventario.cantidad += self.cantidad
-            self.inventario.save()
-        super().save(*args, **kwargs)
-
-    def registrar_movimiento(self):
-        concepto, _ = Concepto.objects.get_or_create(
-            nombre='Compra de insumo',
-            defaults={'tipo': 'egreso'}
-        )
-        movimiento = Movimiento.objects.create(
-            concepto=concepto,
-            monto=self.costo_total,
-            cantidad=self.cantidad,
-            descripcion=f"Insumo: {self.nombre}",
-            fecha=self.fecha_compra,
-            estado='confirmado',
-        )
-        self.movimiento_contable = movimiento
-        self.save()
-        return movimiento
+        return f"{self.presentacion} → {self.inventario.nombre} x{self.cantidad}"
 
 
+class Promocion(models.Model):
+    TIPO_CHOICES = [
+        ("por_monto", "Muestra por cada X de compra"),
+        ("por_original", "Decant por cada perfume original"),
+    ]
+    nombre = models.CharField(max_length=100)
+    tipo = models.CharField(max_length=20, choices=TIPO_CHOICES)
+    monto_base = models.DecimalField(
+        max_digits=10, decimal_places=2, default=200, help_text='Solo para "por monto".'
+    )
+    ml_regalo = models.DecimalField(max_digits=6, decimal_places=2)
+    activa = models.BooleanField(default=True)
+    vigente_desde = models.DateField(null=True, blank=True)
+    vigente_hasta = models.DateField(null=True, blank=True)
+
+    def __str__(self):
+        return f"{self.nombre} ({self.ml_regalo} ml)"

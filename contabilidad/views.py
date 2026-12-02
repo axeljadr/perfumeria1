@@ -2,6 +2,11 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Sum, Q
+from django.contrib.admin.views.decorators import staff_member_required
+from django.core.paginator import Paginator
+from django.db import transaction
+
+from .servicios_inventario import registrar_movimiento, obtener_articulo, SinExistencia
 from django.utils import timezone
 from decimal import Decimal, InvalidOperation, ROUND_CEILING
 from django.http import JsonResponse, HttpResponse
@@ -10,14 +15,22 @@ from datetime import datetime, timedelta
 
 from .models import (
     Compra, Presentacion, Movimiento, Concepto, 
-    ConfiguracionDecant, Perfume, CompraDecant, CompraInsumo
+    ConfiguracionDecant, Perfume, Inventario, MovimientoInventario
 )
 from catalogo.models import Perfume, FamiliaOlfativa
 from .forms import (
-
-    CompraForm, CompraDecantForm, CompraInsumoForm, CompraProcesarForm, PresentacionForm, 
-    PresentacionBatchForm, MovimientoForm, MovimientoFiltroForm,
-    ConfiguracionDecantForm, ReporteForm
+    CompraForm,
+    CompraProcesarForm,
+    PresentacionForm,
+    PresentacionInsumoFormSet,
+    PresentacionBatchForm,
+    MovimientoForm,
+    MovimientoFiltroForm,
+    ConfiguracionDecantForm,
+    ReporteForm,
+    InventarioForm,
+    AjusteInventarioForm,
+    AbrirBotellaForm,
 )
 from .utils import get_balance, get_resumen_mensual
 
@@ -145,57 +158,6 @@ def compra_create(request):
     })
 
 @login_required
-def compra_decant_create(request):
-    perfume_id = request.GET.get('perfume_id')
-
-    initial = {}
-    if perfume_id and Perfume.objects.filter(pk=perfume_id, activo=True).exists():
-        initial['perfume'] = perfume_id
-
-    if request.method == 'POST':
-        form = CompraDecantForm(request.POST)
-
-        if form.is_valid():
-            compra = form.save(commit=False)
-            compra.costo_total = compra.cantidad * compra.precio_unitario
-            compra.save()
-
-            messages.success(
-                request,
-                f'Compra de decants #{compra.id} creada correctamente.'
-            )
-            return redirect('contabilidad:compra_decant_detail', pk=compra.pk)
-    else:
-        form = CompraDecantForm(initial=initial)
-
-    return render(request, 'contabilidad/compras/compra_decant_form.html', {
-        'form': form,
-        'perfumes': Perfume.objects.filter(activo=True).order_by('marca', 'nombre'),
-    })
-
-@login_required
-def compra_insumo_create(request):
-    if request.method == 'POST':
-        form = CompraInsumoForm(request.POST)
-
-        if form.is_valid():
-            compra = form.save(commit=False)
-            compra.costo_total = compra.cantidad * compra.precio_unitario
-            compra.save()
-
-            messages.success(
-                request,
-                f'Compra de insumo #{compra.id} creada correctamente.'
-            )
-            return redirect('contabilidad:compra_insumo_detail', pk=compra.pk)
-    else:
-        form = CompraInsumoForm()
-
-    return render(request, 'contabilidad/compras/compra_insumo_form.html', {
-        'form': form,
-    })
-
-@login_required
 def compra_update(request, pk):
     compra = get_object_or_404(Compra, pk=pk)
 
@@ -295,7 +257,7 @@ def compra_delete(request, pk):
 @login_required
 def presentacion_list(request):
     """Lista de presentaciones con filtros"""
-    presentaciones = Presentacion.objects.select_related('perfume').filter(activo=True)
+    presentaciones = Presentacion.objects.select_related('perfume', 'inventario').filter(activo=True)
     
     perfume_id = request.GET.get('perfume')
     if perfume_id:
@@ -314,25 +276,30 @@ def presentacion_list(request):
     return render(request, 'contabilidad/presentaciones/presentacion_list.html', context)
 
 
-@login_required
+@staff_member_required
 def presentacion_update(request, pk):
-    """Actualizar una presentación"""
-    presentacion = get_object_or_404(Presentacion, pk=pk)
-    
-    if request.method == 'POST':
-        form = PresentacionForm(request.POST, instance=presentacion)
-        if form.is_valid():
+    presentacion = get_object_or_404(
+        Presentacion.objects.select_related("perfume", "inventario"), pk=pk
+    )
+    form = PresentacionForm(request.POST or None, instance=presentacion)
+    formset = PresentacionInsumoFormSet(request.POST or None, instance=presentacion)
+
+    if request.method == "POST" and form.is_valid() and formset.is_valid():
+        with transaction.atomic():
             form.save()
-            messages.success(request, ' Presentación actualizada exitosamente')
-            return redirect('contabilidad:presentacion_list')
-    else:
-        form = PresentacionForm(instance=presentacion)
-    
-    return render(request, 'contabilidad/presentaciones/presentacion_form.html', {
-        'form': form,
-        'presentacion': presentacion,
-        'action': 'editar'
-    })
+            formset.save()
+        messages.success(request, "Presentación actualizada.")
+        return redirect("contabilidad:presentacion_list")
+
+    return render(
+        request,
+        "contabilidad/presentacion_form.html",
+        {
+            "form": form,
+            "formset": formset,
+            "presentacion": presentacion,
+        },
+    )
 
 
 
@@ -955,3 +922,176 @@ def generar_reporte(request, params):
         template = 'contabilidad/reportes/reporte_resultado.html'
     
     return render(request, template, context)
+
+
+@staff_member_required
+def inventario_list(request):
+    qs = Inventario.objects.select_related("perfume")
+    q = request.GET.get("q", "").strip()
+    categoria = request.GET.get("categoria", "")
+    solo_bajo = request.GET.get("bajo") == "1"
+    inactivos = request.GET.get("inactivos") == "1"
+
+    if not inactivos:
+        qs = qs.filter(activo=True)
+    if q:
+        qs = qs.filter(
+            Q(nombre__icontains=q)
+            | Q(perfume__nombre__icontains=q)
+            | Q(perfume__marca__icontains=q)
+        )
+    if categoria:
+        qs = qs.filter(categoria=categoria)
+
+    filas = []
+    for inv in qs:
+        reservado = inv.reservado()
+        disponible = inv.cantidad - reservado
+        bajo = inv.stock_minimo > 0 and disponible <= inv.stock_minimo
+        if solo_bajo and not bajo:
+            continue
+        filas.append(
+            {"inv": inv, "reservado": reservado, "disponible": disponible, "bajo": bajo}
+        )
+
+    return render(
+        request,
+        "contabilidad/inventario/lista.html",
+        {
+            "filas": filas,
+            "q": q,
+            "categoria": categoria,
+            "solo_bajo": solo_bajo,
+            "inactivos": inactivos,
+            "categorias": Inventario.CATEGORIA_CHOICES,
+        },
+    )
+
+
+@staff_member_required
+def inventario_create(request):
+    form = InventarioForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            inv = form.save()
+            inicial = form.cleaned_data.get("cantidad_inicial") or Decimal("0")
+            if inicial > 0:
+                registrar_movimiento(
+                    inv.pk,
+                    inicial,
+                    "saldo_inicial",
+                    tipo="ajuste",
+                    nota="Saldo inicial",
+                )
+        messages.success(request, f'Artículo "{inv.nombre}" creado.')
+        return redirect("contabilidad:inventario_list")
+    return render(
+        request,
+        "contabilidad/inventario/form.html",
+        {"form": form, "titulo": "Nuevo artículo"},
+    )
+
+
+@staff_member_required
+def inventario_update(request, pk):
+    inv = get_object_or_404(Inventario, pk=pk)
+    form = InventarioForm(request.POST or None, instance=inv)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Artículo actualizado.")
+        return redirect("contabilidad:inventario_list")
+    return render(
+        request,
+        "contabilidad/inventario/form.html",
+        {"form": form, "titulo": f"Editar: {inv.nombre}", "inv": inv},
+    )
+
+
+@staff_member_required
+def inventario_ajuste(request, pk=None):
+    form = AjusteInventarioForm(
+        request.POST or None, initial={"inventario": pk} if pk else None
+    )
+    if request.method == "POST" and form.is_valid():
+        inv = form.cleaned_data["inventario"]
+        modo = form.cleaned_data["modo"]
+        cant = form.cleaned_data["cantidad"]
+        motivo = form.cleaned_data["motivo"]
+        nota = form.cleaned_data["nota"]
+        try:
+            with transaction.atomic():
+                if modo == "entrada":
+                    delta, tipo = cant, "entrada"
+                elif modo == "salida":
+                    delta, tipo = -cant, "salida"
+                else:
+                    actual = (
+                        Inventario.objects.select_for_update().get(pk=inv.pk).cantidad
+                    )
+                    delta, tipo = cant - actual, "ajuste"
+                if delta == 0:
+                    messages.info(request, "La cantidad ya coincide, no hubo cambios.")
+                    return redirect("contabilidad:inventario_list")
+                registrar_movimiento(inv.pk, delta, motivo, tipo=tipo, nota=nota)
+        except SinExistencia as e:
+            messages.error(request, str(e))
+        else:
+            messages.success(request, f'Inventario de "{inv.nombre}" actualizado.')
+            return redirect("contabilidad:inventario_list")
+    return render(request, "contabilidad/inventario/ajuste.html", {"form": form})
+
+
+@staff_member_required
+def inventario_historial(request):
+    qs = MovimientoInventario.objects.select_related("inventario")
+    inv_id = request.GET.get("inventario", "")
+    motivo = request.GET.get("motivo", "")
+    if inv_id.isdigit():
+        qs = qs.filter(inventario_id=inv_id)
+    if motivo:
+        qs = qs.filter(motivo=motivo)
+    page = Paginator(qs, 50).get_page(request.GET.get("page"))
+    return render(
+        request,
+        "contabilidad/inventario/historial.html",
+        {
+            "page": page,
+            "inventarios": Inventario.objects.order_by("nombre"),
+            "inv_id": inv_id,
+            "motivo": motivo,
+            "motivos": (
+                MovimientoInventario.objects.order_by()
+                .values_list("motivo", flat=True)
+                .distinct()
+            ),
+        },
+    )
+
+
+@staff_member_required
+def inventario_abrir_botella(request):
+    form = AbrirBotellaForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        perfume = form.cleaned_data["perfume"]
+        n = form.cleaned_data["botellas"]
+        ml = form.cleaned_data["ml_por_botella"]
+        nota = form.cleaned_data["nota"] or "Botella abierta para decants"
+        try:
+            with transaction.atomic():
+                original = obtener_articulo(perfume, "original")
+                liquido = obtener_articulo(perfume, "liquido")
+                registrar_movimiento(
+                    original.pk, -n, "apertura", tipo="salida", nota=nota
+                )
+                registrar_movimiento(
+                    liquido.pk, n * ml, "apertura", tipo="entrada", nota=nota
+                )
+        except SinExistencia as e:
+            messages.error(request, str(e))
+        else:
+            messages.success(
+                request,
+                f"{n} botella(s) de {perfume.nombre} abiertas: +{n * ml} ml de líquido.",
+            )
+            return redirect("contabilidad:inventario_list")
+    return render(request, "contabilidad/inventario/abrir_botella.html", {"form": form})

@@ -60,5 +60,5 @@ class PresentacionInline(admin.TabularInline):
 
 @admin.register(Presentacion)
 class PresentacionAdmin(admin.ModelAdmin):
-    list_display = ['perfume', 'tipo', 'volumen_ml', 'precio', 'stock', 'disponible']
+    list_display = ['perfume', 'tipo', 'volumen_ml', 'precio', 'stock', 'activo']
     list_filter = ['tipo', 'activo']

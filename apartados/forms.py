@@ -6,20 +6,27 @@ from catalogo.models import Presentacion
 class PedidoApartadoForm(forms.ModelForm):
     class Meta:
         model = PedidoApartado
-        fields = ['cliente_nombre', 'cliente_telefono', 'cliente_ref', 'notas']
+        fields = [
+            "cliente_nombre",
+            "cliente_telefono",
+            "cliente_ref",
+            "notas",
+            "con_insumos",
+        ]
         widgets = {
-            'cliente_nombre': forms.TextInput(attrs={
-                'placeholder': 'Nombre completo del cliente'
-            }),
-            'cliente_telefono': forms.TextInput(attrs={
-                'placeholder': 'WhatsApp / Teléfono'
-            }),
-            'cliente_ref': forms.TextInput(attrs={
-                'placeholder': 'Facebook, Instagram, referido por...'
-            }),
-            'notas': forms.Textarea(attrs={
-                'rows': 3, 'placeholder': 'Observaciones generales del pedido'
-            }),
+            "cliente_nombre": forms.TextInput(
+                attrs={"placeholder": "Nombre completo del cliente"}
+            ),
+            "cliente_telefono": forms.TextInput(
+                attrs={"placeholder": "WhatsApp / Teléfono"}
+            ),
+            "cliente_ref": forms.TextInput(
+                attrs={"placeholder": "Facebook, Instagram, referido por..."}
+            ),
+            "notas": forms.Textarea(
+                attrs={"rows": 3, "placeholder": "Observaciones generales del pedido"}
+            ),
+            "con_insumos": forms.CheckboxInput(),
         }
 
 

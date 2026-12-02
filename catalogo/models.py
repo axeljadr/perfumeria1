@@ -217,10 +217,31 @@ class Presentacion(models.Model):
     stock = models.PositiveIntegerField(default=0)
     activo = models.BooleanField(default=True)
     precio_automatico = models.BooleanField(default=False, blank=True, null=True)
+    inventario = models.ForeignKey(
+        "contabilidad.Inventario",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="presentaciones",
+        verbose_name="Artículo de inventario",
+    )
+    consumo = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        default=1,
+        help_text="Unidades o ml que descuenta de su artículo (decant 3 ml = 3; original = 1).",
+    )
 
-    @property
-    def disponible(self):
-        return self.stock > 0
+    def stock_disponible(self):
+        """Stock vendible: si no tiene inventario ligado, usa el campo stock anterior."""
+        if not self.inventario_id:
+            return self.stock
+        if self.consumo <= 0:
+            return 0
+        from contabilidad.servicios_inventario import disponible
+
+        return int(disponible(self.inventario) // self.consumo)
+
     
     @property
     def apartados_activos(self):

@@ -2,15 +2,20 @@ from django import forms
 from django.utils import timezone
 from .models import (
     Compra,
-    CompraDecant,
-    CompraInsumo,
     Inventario,
     Presentacion,
     Movimiento,
     Concepto,
     ConfiguracionDecant,
+    PresentacionInsumo
+    
 )
-from catalogo.models import Perfume
+from catalogo.models import Perfume, Presentacion
+from decimal import Decimal, InvalidOperation
+from django.forms import inlineformset_factory
+from .servicios_inventario import obtener_articulo
+
+
 # ============================================================
 # FORMULARIOS DE COMPRAS
 # ============================================================
@@ -49,68 +54,6 @@ class CompraForm(forms.ModelForm):
         
         return cleaned_data
 
-class CompraDecantForm(forms.ModelForm):
-    """Compra de decants ya preparados."""
-
-    class Meta:
-        model = CompraDecant
-        fields = [
-            'perfume', 'proveedor', 'volumen_ml', 'cantidad',
-            'precio_unitario', 'fecha_compra', 'notas'
-        ]
-        widgets = {
-            'perfume': forms.HiddenInput(),
-            'fecha_compra': forms.DateInput(attrs={'type': 'date'}),
-            'notas': forms.Textarea(
-                attrs={'rows': 3, 'placeholder': 'Ejemplo: Decants de prueba, proveedor, lote, etc.'}
-            ),
-        }
-        labels = {
-            'volumen_ml': 'Volumen por decant (ml)',
-            'cantidad': 'Cantidad de decants',
-            'precio_unitario': 'Costo por decant ($)',
-        }
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-
-        self.fields['perfume'].queryset = Perfume.objects.filter(activo=True)
-
-        if not self.instance.pk:
-            self.fields['fecha_compra'].initial = timezone.now().date()
-
-class CompraInsumoForm(forms.ModelForm):
-    """Compra de bolsas, frascos, jeringas, etiquetas y otros insumos."""
-
-    class Meta:
-        model = CompraInsumo
-        fields = [
-            'nombre', 'categoria', 'proveedor', 'cantidad',
-            'precio_unitario', 'fecha_compra', 'inventario', 'notas'
-        ]
-        widgets = {
-            'fecha_compra': forms.DateInput(attrs={'type': 'date'}),
-            'notas': forms.Textarea(
-                attrs={'rows': 3, 'placeholder': 'Ejemplo: 100 bolsas negras pequeñas'}
-            ),
-        }
-        labels = {
-            'nombre': 'Producto o insumo',
-            'categoria': 'Categoría',
-            'cantidad': 'Cantidad comprada',
-            'precio_unitario': 'Costo unitario ($)',
-            'inventario': 'Agregar al inventario',
-        }
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-
-        self.fields['inventario'].queryset = Inventario.objects.filter(activo=True)
-        self.fields['inventario'].required = False
-        self.fields['inventario'].empty_label = 'No actualizar inventario'
-
-        if not self.instance.pk:
-            self.fields['fecha_compra'].initial = timezone.now().date()
 class CompraProcesarForm(forms.Form):
     """Formulario para procesar una compra (confirmar)"""
     confirmar = forms.BooleanField(
@@ -125,28 +68,98 @@ class CompraProcesarForm(forms.Form):
     )
 
 
-# ============================================================
-# FORMULARIOS DE PRESENTACIONES
-# ============================================================
-
 class PresentacionForm(forms.ModelForm):
     """Formulario para gestionar presentaciones"""
-    
+
+    controlar_inventario = forms.BooleanField(
+        required=False,
+        label="Controlar con inventario",
+        help_text='Originales usan "originales" del perfume; decants usan su líquido (ml).',
+    )
+
     class Meta:
         model = Presentacion
-        fields = ['tipo', 'volumen_ml', 'precio', 'stock', 'activo']
+        fields = [
+            "tipo",
+            "volumen_ml",
+            "precio",
+            "stock",
+            "activo",
+            "inventario",
+            "consumo",
+        ]
         widgets = {
-            'volumen_ml': forms.TextInput(attrs={'placeholder': 'Ej: 3, 5, 10, 100'}),
+            "volumen_ml": forms.TextInput(attrs={"placeholder": "Ej: 3, 5, 10, 100"}),
         }
-    
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["inventario"].required = False
+        self.fields["inventario"].queryset = Inventario.objects.filter(
+            activo=True
+        ).order_by("nombre")
+        self.fields["consumo"].required = False
+        if self.instance.pk:
+            self.fields["controlar_inventario"].initial = bool(
+                self.instance.inventario_id
+            )
+        for name, f in self.fields.items():
+            if isinstance(f.widget, forms.CheckboxInput):
+                f.widget.attrs["class"] = "form-check-input"
+            elif isinstance(f.widget, forms.Select):
+                f.widget.attrs["class"] = "form-select"
+            else:
+                f.widget.attrs["class"] = "form-control"
+
     def clean_volumen_ml(self):
-        volumen = self.cleaned_data.get('volumen_ml')
+        volumen = (self.cleaned_data.get("volumen_ml") or "").strip()
         try:
             int(volumen)
         except ValueError:
-            raise forms.ValidationError('El volumen debe ser un número entero')
+            raise forms.ValidationError("El volumen debe ser un número entero")
         return volumen
 
+    def clean(self):
+        data = super().clean()
+        if not data.get("controlar_inventario"):
+            return data
+        tipo = data.get("tipo")
+        if tipo == "decant":
+            try:
+                if Decimal(str(data.get("volumen_ml"))) <= 0:
+                    raise InvalidOperation
+            except InvalidOperation:
+                self.add_error(
+                    "volumen_ml", "Volumen inválido para ligar al inventario."
+                )
+        elif tipo != "original":
+            # set / miniatura / otro: el artículo se elige a mano
+            if not data.get("inventario"):
+                self.add_error(
+                    "inventario", "Elige el artículo de inventario (Avanzado)."
+                )
+            if not data.get("consumo") or data["consumo"] <= 0:
+                self.add_error("consumo", "Indica cuánto consume cada unidad vendida.")
+        return data
+
+    def save(self, commit=True):
+        obj = super().save(commit=False)
+        if not self.cleaned_data.get("controlar_inventario"):
+            obj.inventario = None
+        elif obj.tipo == "original":
+            obj.inventario = obtener_articulo(obj.perfume, "original")
+            obj.consumo = Decimal("1")
+        elif obj.tipo == "decant":
+            obj.inventario = obtener_articulo(obj.perfume, "liquido")
+            obj.consumo = Decimal(str(obj.volumen_ml))
+        elif obj.consumo is None:
+            obj.consumo = Decimal("1")
+        # Si el precio se edita a mano deja de ser el calculado automáticamente
+        if "precio" in self.changed_data:
+            obj.precio_automatico = False
+        if commit:
+            obj.save()
+        return obj
 
 class PresentacionBatchForm(forms.Form):
     """Formulario para crear múltiples presentaciones a la vez"""
@@ -184,6 +197,30 @@ class PresentacionBatchForm(forms.Form):
             raise forms.ValidationError('Debes ingresar al menos un precio')
         
         return precios
+
+class PresentacionInsumoForm(forms.ModelForm):
+    class Meta:
+        model = PresentacionInsumo
+        fields = ["inventario", "cantidad"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["inventario"].queryset = (
+            Inventario.objects.filter(activo=True)
+            .exclude(categoria__in=["original", "liquido"])
+            .order_by("nombre")
+        )
+        self.fields["inventario"].widget.attrs["class"] = "form-select"
+        self.fields["cantidad"].widget.attrs["class"] = "form-control"
+
+
+PresentacionInsumoFormSet = inlineformset_factory(
+    Presentacion,
+    PresentacionInsumo,
+    form=PresentacionInsumoForm,
+    extra=3,
+    can_delete=True,
+)
 
 
 # ============================================================
@@ -308,3 +345,93 @@ class ReporteForm(forms.Form):
             raise forms.ValidationError('La fecha de inicio no puede ser mayor a la fecha fin')
         
         return cleaned_data
+    
+def _estilo(form):
+    for f in form.fields.values():
+        if isinstance(f.widget, forms.CheckboxInput):
+            f.widget.attrs["class"] = "form-check-input"
+        elif isinstance(f.widget, forms.Select):
+            f.widget.attrs["class"] = "form-select"
+        else:
+            f.widget.attrs["class"] = "form-control"
+
+
+class InventarioForm(forms.ModelForm):
+    cantidad_inicial = forms.DecimalField(
+        required=False,
+        min_value=0,
+        max_digits=12,
+        decimal_places=2,
+        label="Cantidad inicial",
+        help_text='Solo al crear. Se registra como "saldo inicial" en el historial.',
+    )
+
+    class Meta:
+        model = Inventario
+        fields = [
+            "nombre",
+            "categoria",
+            "perfume",
+            "unidad",
+            "stock_minimo",
+            "descripcion",
+            "activo",
+        ]
+        widgets = {"descripcion": forms.Textarea(attrs={"rows": 2})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["perfume"].queryset = Perfume.objects.order_by("marca", "nombre")
+        self.fields["perfume"].required = False
+        if self.instance.pk:
+            del self.fields["cantidad_inicial"]
+        _estilo(self)
+
+
+class AjusteInventarioForm(forms.Form):
+    MODO_CHOICES = [
+        ("entrada", "Entrada (suma)"),
+        ("salida", "Salida (resta)"),
+        ("conteo", "Conteo físico (fijar cantidad real)"),
+    ]
+    MOTIVO_CHOICES = [
+        ("compra_manual", "Compra / entrada"),
+        ("muestra", "Muestra al público"),
+        ("uso_interno", "Uso interno"),
+        ("merma", "Merma / daño / pérdida"),
+        ("ajuste", "Ajuste de inventario"),
+    ]
+
+    inventario = forms.ModelChoiceField(
+        queryset=Inventario.objects.filter(activo=True).order_by("nombre"),
+        label="Artículo",
+    )
+    modo = forms.ChoiceField(choices=MODO_CHOICES, label="Operación")
+    cantidad = forms.DecimalField(
+        min_value=0, max_digits=12, decimal_places=2, label="Cantidad"
+    )
+    motivo = forms.ChoiceField(choices=MOTIVO_CHOICES)
+    nota = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _estilo(self)
+
+    def clean(self):
+        data = super().clean()
+        if data.get("modo") in ("entrada", "salida") and data.get("cantidad") == 0:
+            self.add_error("cantidad", "La cantidad debe ser mayor a 0.") 
+
+class AbrirBotellaForm(forms.Form):
+    perfume = forms.ModelChoiceField(queryset=Perfume.objects.none(), label='Perfume')
+    botellas = forms.IntegerField(min_value=1, initial=1, label='Botellas a abrir')
+    ml_por_botella = forms.DecimalField(
+        min_value=1, max_digits=8, decimal_places=2, initial=100, label='ml por botella'
+    )
+    nota = forms.CharField(required=False, widget=forms.Textarea(attrs={'rows': 2}))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['perfume'].queryset = Perfume.objects.filter(activo=True).order_by('marca', 'nombre')
+        self.fields['perfume'].label_from_instance = lambda p: f'{p.marca} — {p.nombre}'
+        _estilo(self)

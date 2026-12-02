@@ -24,6 +24,8 @@
       class="cotizacion-acciones"
       style="flex-direction: column; align-items: flex-end; gap: 0.5rem"
     >
+    {% if pedido.con_insumos %}<span class="badge bg-secondary">Con insumos</span>{% endif %}
+{% if pedido.inventario_descontado %}<span class="badge bg-dark">Inventario descontado</span>{% endif %}
       <span
         style="
           font-size: 0.72rem;

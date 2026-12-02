@@ -1,0 +1,36 @@
+{% extends 'contabilidad/base_contabilidad.html' %}
+{% block page_title %}Entrada / Ajuste de inventario{% endblock %}
+
+{% block content %}
+<div class="row"><div class="col-lg-6">
+<div class="card"><div class="card-body">
+    <form method="post">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        {% for field in form %}
+        <div class="mb-3">
+            <label class="form-label" for="{{ field.id_for_label }}" {% if field.name == 'cantidad' %}id="lblCantidad"{% endif %}>{{ field.label }}</label>
+            {{ field }}
+            {% for e in field.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+        </div>
+        {% endfor %}
+        <div class="d-flex gap-2">
+            <button class="btn btn-success"><i class="fas fa-check"></i> Registrar</button>
+            <a href="{% url 'contabilidad:inventario_list' %}" class="btn btn-secondary">Cancelar</a>
+        </div>
+    </form>
+</div></div>
+</div></div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const modo = document.getElementById('id_modo');
+    const lbl = document.getElementById('lblCantidad');
+    function ajustarEtiqueta() {
+        lbl.textContent = modo.value === 'conteo' ? 'Cantidad contada (total real)' : 'Cantidad';
+    }
+    modo.addEventListener('change', ajustarEtiqueta);
+    ajustarEtiqueta();
+</script>
+{% endblock %}

@@ -6,6 +6,7 @@
 <div class="row">
     <div class="col-lg-8">
         <!-- Información Principal -->
+        <div class="card mb-4">
         <div class="card-header d-flex justify-content-between align-items-center">
             <h5><i class="fas fa-shopping-cart"></i> Compra #{{ compra.id }}</h5>
             <div class="d-flex align-items-center gap-2">
@@ -101,6 +102,25 @@
         </div>
         {% endif %}
         
+        {% if compra.estado == 'completada' %}
+        {% with mi=compra.movimiento_inventario %}
+        <div class="card mb-4">
+            <div class="card-header bg-dark text-white">
+                <h5><i class="fas fa-warehouse"></i> Inventario</h5>
+            </div>
+            <div class="card-body">
+                {% if mi %}
+                <p class="mb-1"><strong>Artículo:</strong> {{ mi.inventario.nombre }}</p>
+                <p class="mb-1"><strong>Entrada:</strong> +{{ mi.cantidad|floatformat:"-2" }}</p>
+                <p class="mb-0"><strong>Saldo resultante:</strong> {{ mi.saldo_resultante|floatformat:"-2" }}</p>
+                {% else %}
+                <p class="text-muted mb-0">Esta compra se procesó antes del sistema de inventario y no sumó existencias. Registra su saldo con "Entrada / Ajuste".</p>
+                {% endif %}
+            </div>
+        </div>
+        {% endwith %}
+        {% endif %}
+        
         <!-- Movimiento Contable -->
         {% if compra.movimiento_contable %}
         <div class="card">
@@ -136,9 +156,9 @@
                         </div>
                         <div>
                             <span class="badge bg-primary">${{ p.precio }}</span>
-                            <span class="badge {% if p.stock > 0 %}bg-success{% else %}bg-danger{% endif %}">
-                                {{ p.stock }}
-                            </span>
+                            {% with disp=p.stock_disponible %}
+                            <span class="badge {% if disp > 0 %}bg-success{% else %}bg-danger{% endif %}">{{ disp }}</span>
+                            {% endwith %}
                         </div>
                     </div>
                     {% empty %}
@@ -236,6 +256,8 @@
                             <li>Se creará un egreso contable de <strong>${{ compra.costo_total|floatformat:2 }}</strong>.</li>
                             <li>La compra quedará marcada como completada.</li>
                             <li>No se crearán ni modificarán presentaciones automáticamente.</li>
+                            <li>Se sumarán <strong>{{ compra.cantidad_comprada }}</strong> unidad(es) al inventario de 
+                                originales de <strong>{{ compra.perfume.marca }} - {{ compra.perfume.nombre }}</strong>.</li>
                         </ul>
                     </div>
                 </div>

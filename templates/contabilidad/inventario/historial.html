@@ -1,0 +1,63 @@
+{% extends 'contabilidad/base_contabilidad.html' %}
+{% block page_title %}Historial de inventario{% endblock %}
+
+{% block content %}
+<form method="get" class="d-flex gap-2 flex-wrap mb-3">
+    <select name="inventario" class="form-select" style="width:280px">
+        <option value="">Todos los artículos</option>
+        {% for i in inventarios %}
+        <option value="{{ i.pk }}" {% if inv_id == i.pk|stringformat:"s" %}selected{% endif %}>{{ i.nombre }}</option>
+        {% endfor %}
+    </select>
+    <select name="motivo" class="form-select" style="width:200px">
+        <option value="">Todos los motivos</option>
+        {% for m in motivos %}
+        <option value="{{ m }}" {% if motivo == m %}selected{% endif %}>{{ m }}</option>
+        {% endfor %}
+    </select>
+    <button class="btn btn-outline-secondary"><i class="fas fa-search"></i> Filtrar</button>
+    <a href="{% url 'contabilidad:inventario_list' %}" class="btn btn-secondary ms-auto">Volver</a>
+</form>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr><th>Fecha</th><th>Artículo</th><th>Tipo</th>
+                    <th class="text-end">Cantidad</th><th class="text-end">Saldo</th>
+                    <th>Motivo</th><th>Referencia</th><th>Nota</th></tr>
+            </thead>
+            <tbody>
+                {% for m in page %}
+                <tr>
+                    <td class="text-nowrap">{{ m.creado_en|date:"d/m/Y H:i" }}</td>
+                    <td>{{ m.inventario.nombre }}</td>
+                    <td><span class="badge {% if m.cantidad >= 0 %}bg-success{% else %}bg-danger{% endif %}">{{ m.get_tipo_display }}</span></td>
+                    <td class="text-end {% if m.cantidad >= 0 %}text-success{% else %}text-danger{% endif %}">
+                        {% if m.cantidad > 0 %}+{% endif %}{{ m.cantidad|floatformat:"-2" }}
+                    </td>
+                    <td class="text-end">{{ m.saldo_resultante|floatformat:"-2" }}</td>
+                    <td>{{ m.motivo }}</td>
+                    <td>
+                        {% if m.referencia_tipo == 'compra' %}
+                            <a href="{% url 'contabilidad:compra_detail' m.referencia_id %}">Compra #{{ m.referencia_id }}</a>
+                        {% elif m.referencia_tipo %}{{ m.referencia_tipo }} #{{ m.referencia_id }}{% else %}—{% endif %}
+                    </td>
+                    <td class="text-muted small">{{ m.nota|default:"" }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="text-center text-muted py-4">Sin movimientos.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if page.has_other_pages %}
+<nav class="mt-3"><ul class="pagination">
+    {% if page.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ page.previous_page_number }}&inventario={{ inv_id }}&motivo={{ motivo }}">«</a></li>{% endif %}
+    <li class="page-item disabled"><span class="page-link">{{ page.number }} / {{ page.paginator.num_pages }}</span></li>
+    {% if page.has_next %}<li class="page-item"><a class="page-link" href="?page={{ page.next_page_number }}&inventario={{ inv_id }}&motivo={{ motivo }}">»</a></li>{% endif %}
+</ul></nav>
+{% endif %}
+{% endblock %}

@@ -1,11 +1,13 @@
 from pathlib import Path
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
-BASE_DIR = Path(__file__).resolve().parent.parent
 
 import os
 from dotenv import load_dotenv
 import dj_database_url
+import cloudinary
+import cloudinary.uploader
+import cloudinary.api
 
+BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv()
 
 DATABASES = {
@@ -14,9 +16,6 @@ DATABASES = {
     )
 }
 
-import cloudinary
-import cloudinary.uploader
-import cloudinary.api
 
 # Configuración de Cloudinary (usando variables de entorno)
 cloudinary.config(
@@ -184,3 +183,6 @@ LOGGING = {
         },
     },
 }
+from django.contrib.messages import constants as messages_constants
+
+MESSAGE_TAGS = {messages_constants.ERROR: "danger"}

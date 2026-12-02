@@ -67,6 +67,7 @@
                     <th>Perfume</th>
                     <th>Volumen</th>
                     <th>Precio</th>
+                    <th>Disponible</th>
                     <th>Acciones</th>
                 </tr>
             </thead>
@@ -84,6 +85,14 @@
                     <td>{{ p.volumen_ml }} ml</td>
                     <td><strong>${{ p.precio }}</strong></td>
                     <td>
+                        {% with d=p.stock_disponible %}
+                        <span class="badge {% if d > 0 %}bg-success{% else %}bg-danger{% endif %}">{{ d }}</span>
+                        {% endwith %}
+                        <small class="text-muted d-block">
+                            {% if p.inventario_id %}{{ p.inventario.nombre }}{% else %}Stock manual{% endif %}
+                        </small>
+                    </td>
+                    <td>
                         <a href="{% url 'contabilidad:presentacion_update' p.pk %}" class="btn btn-sm btn-outline-primary" title="Editar">
                             <i class="fas fa-edit"></i>
                         </a>
@@ -95,7 +104,7 @@
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="8" class="text-center text-muted py-4">
+                    <td colspan="5" class="text-center text-muted py-4">
                         <i class="fas fa-inbox fa-2x d-block mb-2"></i>
                         No hay presentaciones registradas
                     </td>
@@ -105,22 +114,4 @@
         </table>
     </div>
 </div>
-{% endblock %}
-
-{% block extra_js %}
-<script>
-    $(document).ready(function() {
-        // Calcular valor total del inventario dinámicamente (opcional)
-        $('.datatable').DataTable({
-            language: {
-                url: '//cdn.datatables.net/plug-ins/1.13.6/i18n/es-ES.json'
-            },
-            pageLength: 25,
-            responsive: true,
-            columnDefs: [
-                { orderable: false, targets: [7] }  // Deshabilitar orden en columna de acciones
-            ]
-        });
-    });
-</script>
 {% endblock %}

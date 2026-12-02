@@ -116,6 +116,13 @@
                 {% endif %}
             </div>
             {% endfor %}
+            {{ form.non_field_errors }}
+            <div class="form-check mb-3">
+                {{ form.con_insumos }}
+                <label class="form-check-label" for="{{ form.con_insumos.id_for_label }}">
+                    Con insumos (descontar bolsa, jeringa, etc. del inventario)
+                </label>
+            </div>
         </div>
 
         <div class="form-section">
@@ -165,8 +172,9 @@
                 {% endfor %}
             </div>
 
-            <div style="margin-top:1rem;">
+            <div style="margin-top:1rem;display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
                 <button type="button" id="add-item" class="btn-secondary btn-sm">+ Agregar producto</button>
+                <strong id="products-total" aria-live="polite">Total: $0.00</strong>
             </div>
         </div>
 
@@ -216,6 +224,25 @@ document.addEventListener('DOMContentLoaded', function () {
     const totalForms = document.getElementById('id_items-TOTAL_FORMS');
     const template   = document.getElementById('empty-form-template').innerHTML;
     const urlBuscar  = '{% url "apartados:buscar_presentaciones" %}';
+    const productsTotal = document.getElementById('products-total');
+
+    function actualizarTotal() {
+        const total = Array.from(container.querySelectorAll('.formset-item'))
+            .reduce((sum, item) => {
+                const presentacion = item.querySelector('select[name$="-presentacion"]');
+                const cantidad = Number(item.querySelector('input[name$="-cantidad"]')?.value);
+                const precio = Number(item.querySelector('input[name$="-precio_unitario"]')?.value);
+
+                if (!presentacion?.value || !Number.isFinite(cantidad) || cantidad <= 0 ||
+                    !Number.isFinite(precio) || precio < 0) {
+                    return sum;
+                }
+
+                return sum + cantidad * precio;
+            }, 0);
+
+        productsTotal.textContent = `Total: $${total.toFixed(2)}`;
+    }
 
     /* ── Cierra todos los dropdowns excepto el indicado ── */
     function cerrarDropdowns(excepto) {
@@ -231,6 +258,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const precio = item.querySelector('input[name$="-precio_unitario"]');
         if (precio && !precio.value) precio.value = p.precio;   // solo si está vacío
+        actualizarTotal();
 
         const dropdown = item.querySelector('.presentacion-dropdown');
         dropdown.innerHTML = '';
@@ -292,8 +320,13 @@ document.addEventListener('DOMContentLoaded', function () {
         const input    = item.querySelector('.presentacion-input');
         const dropdown = item.querySelector('.presentacion-dropdown');
         const select   = item.querySelector('select[name$="-presentacion"]');
+        const cantidad = item.querySelector('input[name$="-cantidad"]');
+        const precio   = item.querySelector('input[name$="-precio_unitario"]');
 
         if (!input || !dropdown || !select) return;
+
+        cantidad.addEventListener('input', actualizarTotal);
+        precio.addEventListener('input', actualizarTotal);
 
         /* Si ya tiene valor (edición), muestra el texto en el input */
         if (select.value && select.options[select.selectedIndex]) {
@@ -311,6 +344,7 @@ document.addEventListener('DOMContentLoaded', function () {
             clearTimeout(timer);
             /* Limpia el select si el usuario escribe de nuevo */
             select.value = '';
+            actualizarTotal();
             timer = setTimeout(() => buscar(item, input.value.trim()), 250);
         });
 
@@ -335,10 +369,12 @@ document.addEventListener('DOMContentLoaded', function () {
         container.insertAdjacentHTML('beforeend', html);
         totalForms.value = index + 1;
         inicializar(container.lastElementChild);
+        actualizarTotal();
     }
 
     /* ── Inicializa los items ya presentes (errores de validación) ── */
     document.querySelectorAll('.formset-item').forEach(inicializar);
+    actualizarTotal();
 
     /* ── Si no hay ninguno, agrega el primero automáticamente ── */
     if (!document.querySelectorAll('.formset-item').length) addForm();

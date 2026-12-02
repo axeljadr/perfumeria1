@@ -1,0 +1,77 @@
+{% extends 'contabilidad/base_contabilidad.html' %}
+{% block page_title %}Inventario{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <form method="get" class="d-flex gap-2 flex-wrap align-items-center">
+        <input type="text" name="q" value="{{ q }}" class="form-control" style="width:220px" placeholder="Buscar artículo...">
+        <select name="categoria" class="form-select" style="width:200px">
+            <option value="">Todas las categorías</option>
+            {% for val, label in categorias %}
+            <option value="{{ val }}" {% if categoria == val %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="bajo" value="1" id="fBajo" {% if solo_bajo %}checked{% endif %}>
+            <label class="form-check-label" for="fBajo">Stock bajo</label>
+        </div>
+        <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="inactivos" value="1" id="fInact" {% if inactivos %}checked{% endif %}>
+            <label class="form-check-label" for="fInact">Inactivos</label>
+        </div>
+        <button class="btn btn-outline-secondary"><i class="fas fa-search"></i> Filtrar</button>
+    </form>
+    <div class="d-flex gap-2">
+        <a href="{% url 'contabilidad:inventario_ajuste' %}" class="btn btn-success"><i class="fas fa-exchange-alt"></i> Entrada / Ajuste</a>
+        <a href="{% url 'contabilidad:inventario_abrir_botella' %}" class="btn btn-outline-success"><i class="fas fa-box-open"></i> Abrir botella</a>
+        <a href="{% url 'contabilidad:inventario_create' %}" class="btn btn-primary"><i class="fas fa-plus"></i> Nuevo artículo</a>
+        <a href="{% url 'contabilidad:inventario_historial' %}" class="btn btn-outline-dark"><i class="fas fa-history"></i> Historial</a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Artículo</th><th>Categoría</th>
+                    <th class="text-end">Existencia</th>
+                    <th class="text-end">Reservado</th>
+                    <th class="text-end">Disponible</th>
+                    <th class="text-end">Mínimo</th>
+                    <th>Estado</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for f in filas %}
+                <tr {% if not f.inv.activo %}class="text-muted"{% endif %}>
+                    <td>
+                        <strong>{{ f.inv.nombre }}</strong>
+                        {% if f.inv.perfume %}<br><small class="text-muted">{{ f.inv.perfume.marca }} · {{ f.inv.perfume.nombre }}</small>{% endif %}
+                    </td>
+                    <td><span class="badge bg-secondary">{{ f.inv.get_categoria_display }}</span></td>
+                    <td class="text-end">{{ f.inv.cantidad|floatformat:"-2" }} {{ f.inv.unidad }}</td>
+                    <td class="text-end">{{ f.reservado|floatformat:"-2" }}</td>
+                    <td class="text-end"><strong>{{ f.disponible|floatformat:"-2" }}</strong></td>
+                    <td class="text-end">{{ f.inv.stock_minimo|floatformat:"-2" }}</td>
+                    <td>
+                        {% if not f.inv.activo %}<span class="badge bg-dark">Inactivo</span>
+                        {% elif f.bajo %}<span class="badge bg-danger">Stock bajo</span>
+                        {% else %}<span class="badge bg-success">OK</span>{% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'contabilidad:inventario_ajuste_item' f.inv.pk %}" class="btn btn-sm btn-outline-success" title="Entrada / Ajuste"><i class="fas fa-exchange-alt"></i></a>
+                        <a href="{% url 'contabilidad:inventario_historial' %}?inventario={{ f.inv.pk }}" class="btn btn-sm btn-outline-dark" title="Historial"><i class="fas fa-history"></i></a>
+                        <a href="{% url 'contabilidad:inventario_update' f.inv.pk %}" class="btn btn-sm btn-outline-primary" title="Editar"><i class="fas fa-edit"></i></a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="text-center text-muted py-4">
+                    Aún no hay artículos. Crea el primero con "Nuevo artículo".
+                </td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
