@@ -1,0 +1,9 @@
+{% extends 'tienda/emails/_layout.html' %}
+{% block cuerpo %}
+<p><strong>{{ motivo }}</strong></p>
+<p>Pedido {{ pedido.folio }} · {{ pedido.get_estado_display }}<br>
+{{ pedido.nombre }} · {{ pedido.telefono }} · {{ pedido.email }}<br>
+{{ pedido.get_metodo_envio_display }}{% if pedido.paqueteria %} ({{ pedido.paqueteria|upper }}){% endif %} — {{ pedido.ciudad }}</p>
+<p><a href="{{ site_url }}{% url 'tienda:panel_detalle' pedido.pk %}">Abrir en el panel</a></p>
+{% if pedido.nota_staff %}<p style="color:#b42318;white-space:pre-line">{{ pedido.nota_staff }}</p>{% endif %}
+{% endblock %}

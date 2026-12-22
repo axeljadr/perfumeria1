@@ -1,0 +1,106 @@
+/* ==========================================================================
+   TOKENS DE DISEÑO — Arabes en Reynosa
+   Solo variables: lo cargan tanto la web pública (con sistema.css)
+   como el panel de gestión (con Bootstrap + contabilidad.css).
+   ========================================================================== */
+
+:root {
+    /* Superficies */
+    --c-fondo: #faf8f4;
+    --c-fondo-alt: #f3efe7;
+    --c-superficie: #ffffff;
+    --c-borde: #e8e4dc;
+    --c-borde-fuerte: #d6d0c4;
+
+    /* Texto */
+    --c-texto: #1c1b19;
+    --c-texto-suave: #6b6760;
+    --c-texto-tenue: #8f8a80;
+
+    /* Marca */
+    --c-marino: #1a1a2e;
+    --c-marino-hover: #2b2b47;
+    --c-dorado: #b8963e;
+    --c-dorado-suave: #f4ecd8;
+
+    /* Estados (texto oscuro sobre fondo suave: contraste AA) */
+    --c-verde: #1f6b45;
+    --c-verde-fondo: #e6f2ea;
+    --c-ambar: #7a5200;
+    --c-ambar-fondo: #fbf1d9;
+    --c-rojo: #a4281e;
+    --c-rojo-fondo: #fbe9e7;
+    --c-azul: #1f4f82;
+    --c-azul-fondo: #e7eff8;
+
+    /* Tipografía */
+    --f-serif: "Cormorant Garamond", Georgia, serif;
+    --f-sans: "Montserrat", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --t-xs: 0.75rem;
+    --t-sm: 0.875rem;
+    --t-base: 1rem;
+    --t-lg: 1.125rem;
+    --t-xl: clamp(1.35rem, 1.1rem + 1vw, 1.6rem);
+    --t-2xl: clamp(1.7rem, 1.3rem + 2vw, 2.4rem);
+    --t-3xl: clamp(2rem, 1.4rem + 3vw, 3.2rem);
+
+    /* Espaciado, radios y sombras */
+    --e-1: 0.25rem;
+    --e-2: 0.5rem;
+    --e-3: 0.75rem;
+    --e-4: 1rem;
+    --e-5: 1.5rem;
+    --e-6: 2rem;
+    --e-7: 3rem;
+    --r-sm: 6px;
+    --r-md: 10px;
+    --r-lg: 16px;
+    --r-full: 999px;
+    --sombra-sm: 0 1px 2px rgba(28, 27, 25, 0.06);
+    --sombra-md: 0 4px 16px rgba(28, 27, 25, 0.08);
+    --sombra-lg: 0 12px 40px rgba(28, 27, 25, 0.14);
+
+    --ancho-max: 1200px;
+    --alto-encabezado: 64px;
+    --transicion: 0.2s ease;
+
+    /* Alias para las hojas anteriores (formularios.css, tablas.css, detalle.css…) */
+    --negro: var(--c-marino);
+    --blanco: var(--c-superficie);
+    --off-white: var(--c-fondo);
+    --gris-oscuro: var(--c-marino-hover);
+    --gris-medio: var(--c-texto-suave);
+    --gris-claro: var(--c-texto-tenue);
+    --dorado: var(--c-dorado);
+    --borde: var(--c-borde);
+    --font-serif: var(--f-serif);
+    --font-sans: var(--f-sans);
+    --color-primary: var(--c-marino);
+    --color-primary-hover: var(--c-marino-hover);
+    --color-secondary: var(--c-dorado);
+    --color-white: var(--c-superficie);
+    --color-black: #000000;
+    --color-secondary-hover: #cdb06a;
+    --color-gray-100: #f5f3ef;
+    --color-gray-200: #ebe7e0;
+    --color-gray-300: #d6d0c4;
+    --color-gray-400: #b5afa3;
+    --color-gray-500: #8f8a80;
+    --color-gray-600: #6b6760;
+    --color-gray-700: #4f4b45;
+    --color-gray-800: #33302c;
+    --color-gray-900: #1c1b19;
+    --color-red: #c0392b;
+    --color-red-dark: #a4281e;
+    --color-red-light: #e8796e;
+    --radius-sm: var(--r-sm);
+    --radius-md: var(--r-md);
+    --radius-lg: var(--r-lg);
+    --radius-xl: var(--r-full);
+    --shadow-sm: var(--sombra-sm);
+    --shadow-md: var(--sombra-md);
+    --shadow-lg: var(--sombra-lg);
+    --shadow-xl: var(--sombra-lg);
+    --transition-fast: 0.3s ease;
+    --transition-slow: 0.5s ease;
+}

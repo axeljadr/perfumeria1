@@ -31,8 +31,8 @@
             {% endfor %}
         </div>
         <div class="form-actions">
-            <button type="submit" class="btn-primary">{% if edicion %}Guardar cambios{% else %}Guardar pago{% endif %}</button>
-            <a href="{% url 'apartados:detalle' pedido.pk %}" class="btn-secondary">Cancelar</a>
+            <button type="submit" class="btn btn--primario">{% if edicion %}Guardar cambios{% else %}Guardar pago{% endif %}</button>
+            <a href="{% url 'apartados:detalle' pedido.pk %}" class="btn btn--secundario">Cancelar</a>
         </div>
     </form>
 </div>

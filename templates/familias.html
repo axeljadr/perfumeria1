@@ -29,23 +29,24 @@
                     {{ form.imagen_fondo }}
                     {{ form.imagen_fondo.errors }}
                 </div>
-                <button type="submit" class="btn-primary">Agregar</button>
+                <button type="submit" class="btn btn--primario">Agregar</button>
             </form>
         </div>
 
         <!-- Lista -->
         <div class="gestion-lista">
-            <h3>Familias registradas ({{ familias.count }})</h3>
+            <h3>Familias ({{ familias.count }})</h3>
+            {% include 'filtros/panel.html' %}
             {% for familia in familias %}
             <div class="gestion-item">
-                <span>{{ familia.nombre }}</span>
+                <span>{{ familia.nombre }} <small class="texto-suave">· {{ familia.total_perfumes }} perfume{{ familia.total_perfumes|pluralize }}</small></span>
                 <div class="item-acciones">
                     <a href="{% url 'familia_editar' familia.pk %}">Editar</a>
                     <a href="{% url 'familia_eliminar' familia.pk %}" class="accion-eliminar">Eliminar</a>
                 </div>
             </div>
             {% empty %}
-            <p class="sin-resultados">No hay familias registradas.</p>
+            <p class="sin-resultados">Sin resultados con estos filtros.</p>
             {% endfor %}
         </div>
 

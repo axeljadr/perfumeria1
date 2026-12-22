@@ -1,845 +1,153 @@
-{% load apartados_extra %}
-<!DOCTYPE html>
-<html lang="es">
-<head>
-   <title>{% block title %}Pedido {{ pedido.folio }}{% endblock %}</title>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  {% block extra_css %}
-<style>
-  :root {
-    --bg-base:       #1A1A2E;
-    --bg-card:       #141417;
-    --bg-card-alt:   #1a1a1f;
-    --border:        #2a2a32;
-    --border-hover:  #3d3d4d;
-    --text-primary:  #f0f0f5;
-    --text-secondary: #afafb9;
-    --text-muted:    #858588;
-    --accent:        #c9a96e;
-    --accent-dim:    rgba(201,169,110,.12);
-    --green:         #4ade80;
-    --green-dim:     rgba(74,222,128,.12);
-    --yellow:        #fbbf24;
-    --yellow-dim:    rgba(251,191,36,.12);
-    --red:           #f87171;
-    --red-dim:       rgba(248,113,113,.12);
-    --radius:        12px;
-    --radius-sm:     8px;
-  }
+{% extends 'base.html' %}
+{% load static apartados_extra perfume_extras %}
 
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+{% block title %}Pedido {{ pedido.folio }} — Arabes en Reynosa{% endblock %}
 
-  body {
-    background: var(--bg-base);
-    color: var(--text-primary);
-    font-family: 'Georgia', serif;
-    min-height: 100vh;
-    /* Evita zoom accidental en inputs en iOS */
-    -webkit-text-size-adjust: 100%;
-  }
-
-  /* ── LAYOUT ── */
-  .pub-wrap {
-    max-width: 780px;
-    margin: 0 auto;
-    /* Padding seguro para notch/home bar en móviles */
-    padding: 1.25rem 1rem env(safe-area-inset-bottom, 1.5rem);
-    padding-top: max(1.25rem, env(safe-area-inset-top));
-  }
-
-  /* ── BACK BUTTON ── */
-  .btn-back {
-    display: inline-flex;
-    align-items: center;
-    gap: .45rem;
-    font-family: 'Helvetica Neue', sans-serif;
-    font-size: .72rem;
-    letter-spacing: .12em;
-    text-transform: uppercase;
-    color: var(--text-secondary);
-    text-decoration: none;
-    padding: .5rem 1rem;
-    border: 1px solid var(--border);
-    border-radius: 99px;
-    background: var(--bg-card);
-    transition: color .2s, border-color .2s, background .2s;
-    margin-bottom: 1.25rem;
-    /* Área táctil mínima recomendada */
-    min-height: 44px;
-  }
-  .btn-back:hover, .btn-back:active {
-    color: var(--accent);
-    border-color: var(--accent);
-    background: var(--accent-dim);
-  }
-  .btn-back svg { width: 14px; height: 14px; flex-shrink: 0; }
-
-  /* ── HEADER ── */
-  .pub-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    flex-wrap: wrap;
-    gap: .75rem;
-    margin-bottom: 1.25rem;
-    padding-bottom: 1.25rem;
-    border-bottom: 1px solid var(--border);
-  }
-  .pub-brand {
-    font-size: .6rem;
-    letter-spacing: .28em;
-    text-transform: uppercase;
-    color: var(--accent);
-    margin-bottom: .3rem;
-  }
-  .pub-folio {
-    font-size: 1.6rem;
-    font-weight: 700;
-    color: var(--text-primary);
-    line-height: 1.1;
-  }
-  .pub-cliente {
-    font-size: .82rem;
-    color: var(--text-secondary);
-    margin-top: .3rem;
-    font-family: 'Helvetica Neue', sans-serif;
-  }
-  .pub-fecha {
-    font-family: 'Helvetica Neue', sans-serif;
-    font-size: .7rem;
-    color: var(--text-muted);
-    margin-top: .2rem;
-  }
-
-  /* ── BADGE ESTADO ── */
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    gap: .4rem;
-    font-family: 'Helvetica Neue', sans-serif;
-    font-size: .68rem;
-    letter-spacing: .1em;
-    text-transform: uppercase;
-    padding: .4rem .9rem;
-    border-radius: 99px;
-    font-weight: 600;
-    white-space: nowrap;
-    align-self: flex-start;
-  }
-  .badge-dot {
-    width: 6px; height: 6px;
-    border-radius: 50%;
-    flex-shrink: 0;
-    animation: pulse 2s infinite;
-  }
-  @keyframes pulse {
-    0%,100% { opacity: 1; }
-    50%      { opacity: .35; }
-  }
-  .badge.abierto   { background: var(--yellow-dim); color: var(--yellow); }
-  .badge.abierto .badge-dot { background: var(--yellow); }
-  .badge.liquidado { background: var(--green-dim);  color: var(--green); }
-  .badge.liquidado .badge-dot { background: var(--green); }
-  .badge.entregado { background: var(--accent-dim); color: var(--accent); }
-  .badge.entregado .badge-dot { background: var(--accent); animation: none; }
-  .badge.cancelado { background: var(--red-dim);    color: var(--red); }
-  .badge.cancelado .badge-dot { background: var(--red); animation: none; }
-
-  /* ── CARDS ── */
-  .card {
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 1.1rem;
-    margin-bottom: 1rem;
-  }
-  .card-title {
-    font-family: 'Helvetica Neue', sans-serif;
-    font-size: .62rem;
-    letter-spacing: .22em;
-    text-transform: uppercase;
-    color: var(--accent);
-    margin-bottom: 1rem;
-    display: flex;
-    align-items: center;
-    gap: .45rem;
-  }
-  .card-title svg { width: 13px; height: 13px; flex-shrink: 0; }
-
-  /* ── ITEM ROW ── */
-  .item-row {
-    display: grid;
-    /* imagen | contenido | precio */
-    grid-template-columns: 64px 1fr auto;
-    gap: .75rem;
-    padding: 1rem 0;
-    border-bottom: 1px solid var(--border);
-    align-items: start;
-  }
-  .item-row:last-child { border-bottom: none; padding-bottom: 0; }
-  .item-row:first-child { padding-top: 0; }
-
-  /* ── IMAGEN ── */
-  .item-img-wrap {
-    width: 64px;
-    height: 64px;
-    border-radius: var(--radius-sm);
-    overflow: hidden;
-    border: 1px solid var(--border);
-    background: var(--bg-card-alt);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-  .item-img-wrap img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-  }
-  .item-img-placeholder {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 100%;
-    color: var(--text-muted);
-  }
-  .item-img-placeholder svg { width: 24px; height: 24px; }
-
-  /* ── ITEM BODY ── */
-  .item-body { min-width: 0; }
-  .item-nombre {
-    font-size: .95rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    margin-bottom: .1rem;
-    /* Evita overflow en nombres largos */
-    overflow-wrap: break-word;
-  }
-  .item-marca {
-    font-family: 'Helvetica Neue', sans-serif;
-    font-size: .72rem;
-    color: var(--text-secondary);
-    margin-bottom: .45rem;
-  }
-  .item-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: .3rem;
-  }
-  .chip {
-    font-family: 'Helvetica Neue', sans-serif;
-    font-size: .62rem;
-    letter-spacing: .06em;
-    padding: .18rem .55rem;
-    border-radius: 99px;
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
-    background: var(--bg-card-alt);
-    white-space: nowrap;
-  }
-
-  /* ── PRECIO ── */
-  .item-precio {
-    text-align: right;
-    flex-shrink: 0;
-    white-space: nowrap;
-  }
-  .precio-unit {
-    font-family: 'Helvetica Neue', sans-serif;
-    font-size: .68rem;
-    color: var(--text-muted);
-    margin-bottom: .1rem;
-  }
-  .precio-total {
-    font-size: .95rem;
-    font-weight: 700;
-    color: var(--accent);
-  }
-
-  /* ── DETALLE OLFATIVO ACORDEÓN ── */
-  .detalle-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: .5rem;
-    background: var(--bg-card-alt);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: .6rem .85rem;
-    margin-top: .65rem;
-    grid-column: 1 / -1;
-    cursor: pointer;
-    user-select: none;
-    transition: border-color .2s, background .2s;
-    /* Área táctil cómoda en móvil */
-    min-height: 40px;
-  }
-  .link-perfume {
-  color: var(--text-primary);
-  text-decoration: none;
-  border-bottom: 1px dotted var(--accent);
-  transition: color .15s, border-color .15s;
-}
-.link-perfume:hover, .link-perfume:active {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-  .detalle-header:hover, .detalle-header:active {
-    border-color: var(--border-hover);
-    background: #1f1f26;
-  }
-  .detalle-header-label {
-    font-family: 'Helvetica Neue', sans-serif;
-    font-size: .62rem;
-    letter-spacing: .18em;
-    text-transform: uppercase;
-    color: var(--text-muted);
-  }
-  .chevron {
-    width: 14px; height: 14px;
-    color: var(--text-muted);
-    flex-shrink: 0;
-    transition: transform .25s ease;
-  }
-
-  .perfume-detail {
-    background: var(--bg-card-alt);
-    border: 1px solid var(--border);
-    border-top: none;
-    border-radius: 0 0 var(--radius-sm) var(--radius-sm);
-    padding: 0 .85rem;
-    grid-column: 1 / -1;
-    /* Acordeón: oculto por defecto */
-    max-height: 0;
-    overflow: hidden;
-    transition: max-height .3s ease, padding .3s ease;
-  }
-  .perfume-detail.open {
-    max-height: 600px;
-    padding: .85rem;
-  }
-  /* Cuando está abierto, el header pierde el border-radius inferior */
-  .detalle-header:has(+ .perfume-detail.open) {
-    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  }
-  .perfume-desc {
-    font-size: .8rem;
-    color: var(--text-secondary);
-    line-height: 1.6;
-    margin-bottom: .65rem;
-    font-style: italic;
-  }
-  .detail-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: .4rem;
-    margin-bottom: .5rem;
-    align-items: center;
-  }
-  .detail-row:last-child { margin-bottom: 0; }
-  .detail-label {
-    font-family: 'Helvetica Neue', sans-serif;
-    font-size: .6rem;
-    letter-spacing: .13em;
-    text-transform: uppercase;
-    color: var(--text-muted);
-    width: 100%;
-    margin-bottom: .15rem;
-  }
-  .tag {
-    font-family: 'Helvetica Neue', sans-serif;
-    font-size: .65rem;
-    padding: .18rem .52rem;
-    border-radius: 99px;
-    background: var(--accent-dim);
-    color: var(--accent);
-    border: 1px solid rgba(201,169,110,.2);
-  }
-  .tag-color {
-    font-family: 'Helvetica Neue', sans-serif;
-    font-size: .65rem;
-    padding: .18rem .55rem;
-    border-radius: 99px;
-    border: 1.5px solid var(--borde);
-    box-shadow: 0 0 4px 0 var(--borde);
-    white-space: nowrap;
-}
-
-.dots {
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-}
-
-.dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #2a2a32;
-    flex-shrink: 0;
-}
-
-.dot.lleno {
-    background: var(--accent, var(--dorado));
-}
-
-.dots-texto {
-    font-size: 0.75rem;
-    color: var(--text-secondary, var(--gris-claro));
-    margin-left: 0.4rem;
-    text-transform: capitalize;
-}
-  /* ── MODAL IMAGEN ── */
-  .img-modal-overlay {
-    display: none;
-    position: fixed;
-    inset: 0;
-    z-index: 999;
-    background: rgba(0,0,0,.85);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
-    align-items: center;
-    justify-content: center;
-    padding: 1.5rem;
-  }
-  .img-modal-overlay.active {
-    display: flex;
-  }
-  .img-modal {
-    position: relative;
-    max-width: 420px;
-    width: 100%;
-    background: var(--bg-card);
-    border: 1px solid var(--border-hover);
-    border-radius: var(--radius);
-    overflow: hidden;
-    box-shadow: 0 24px 64px rgba(0,0,0,.7);
-    animation: modalIn .2s ease;
-  }
-  @keyframes modalIn {
-    from { opacity: 0; transform: scale(.93); }
-    to   { opacity: 1; transform: scale(1); }
-  }
-  .img-modal img {
-    width: 100%;
-    display: block;
-    max-height: 70vh;
-    object-fit: contain;
-    background: #0a0a0c;
-  }
-  .img-modal-footer {
-    padding: .65rem 1rem;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-top: 1px solid var(--border);
-  }
-  .img-modal-nombre {
-    font-size: .8rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .img-modal-marca {
-    font-family: 'Helvetica Neue', sans-serif;
-    font-size: .68rem;
-    color: var(--text-secondary);
-  }
-  .btn-modal-close {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px; height: 32px;
-    border-radius: 50%;
-    border: 1px solid var(--border);
-    background: var(--bg-card-alt);
-    color: var(--text-secondary);
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: color .2s, border-color .2s, background .2s;
-  }
-  .btn-modal-close:hover, .btn-modal-close:active {
-    color: var(--accent);
-    border-color: var(--accent);
-    background: var(--accent-dim);
-  }
-  .btn-modal-close svg { width: 14px; height: 14px; }
-
-  /* Cursor pointer en imagen clickeable */
-  .item-img-wrap.clickable {
-    cursor: zoom-in;
-  }
-  .item-img-wrap.clickable img {
-    transition: opacity .2s;
-  }
-  .item-img-wrap.clickable:hover img {
-    opacity: .8;
-  }
-
-  /* ── RESUMEN PAGO ── */
-  .pago-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: .6rem 0;
-    border-bottom: 1px solid var(--border);
-    font-family: 'Helvetica Neue', sans-serif;
-    font-size: .85rem;
-    gap: .5rem;
-  }
-  .pago-row:last-child { border-bottom: none; padding-bottom: 0; }
-  .pago-row .label { color: var(--text-secondary); }
-  .pago-row .value { color: var(--text-primary); font-weight: 600; text-align: right; }
-  .pago-row.saldo .label { color: var(--text-primary); font-weight: 700; }
-  .pago-row.saldo .value { font-size: 1.05rem; color: var(--accent); }
-  .pago-row.saldo.pagado .value { color: var(--green); }
-
-  /* ── NOTAS ── */
-  .notas-text {
-    font-size: .83rem;
-    color: var(--text-secondary);
-    line-height: 1.7;
-    font-style: italic;
-  }
-
-  /* ── FOOTER ── */
-  .pub-footer {
-    text-align: center;
-    margin-top: 2rem;
-    padding-top: 1.25rem;
-    padding-bottom: env(safe-area-inset-bottom, 1rem);
-    border-top: 1px solid var(--border);
-    font-family: 'Helvetica Neue', sans-serif;
-    font-size: .65rem;
-    letter-spacing: .12em;
-    text-transform: uppercase;
-    color: var(--text-muted);
-  }
-  .pub-footer strong { color: var(--accent); }
-
-  /* ════════════════════════════
-     MOBILE — pantallas ≤ 480px
-  ════════════════════════════ */
-  @media (max-width: 480px) {
-    .pub-wrap { padding: 1rem .85rem 2rem; }
-
-    .pub-folio { font-size: 1.35rem; }
-
-    .card { padding: .9rem; border-radius: 10px; }
-
-    /* En móvil: imagen arriba, luego nombre+precio en fila, luego chips */
-    .item-row {
-      grid-template-columns: 56px 1fr auto;
-      gap: .6rem;
-    }
-
-    .item-img-wrap { width: 56px; height: 56px; }
-
-    .item-nombre { font-size: .88rem; }
-    .item-marca  { font-size: .68rem; }
-
-    .precio-total { font-size: .88rem; }
-    .precio-unit  { font-size: .62rem; }
-
-    /* Detalle olfativo ocupa todo el ancho */
-    .perfume-detail { grid-column: 1 / -1; padding: .75rem; }
-
-    .pago-row { font-size: .8rem; }
-    .pago-row.saldo .value { font-size: .95rem; }
-
-    .btn-back { font-size: .68rem; padding: .5rem .85rem; }
-  }
-
-  /* Pantallas muy pequeñas ≤ 360px */
-  @media (max-width: 360px) {
-    .item-row {
-      grid-template-columns: 48px 1fr;
-    }
-    .item-precio {
-      grid-column: 2;
-      text-align: left;
-      margin-top: .25rem;
-    }
-    .item-img-wrap { width: 48px; height: 48px; }
-  }
-</style>
+{% block extra_css %}
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="{% static 'css/detalle.css' %}">
+<link rel="stylesheet" href="{% static 'css/pedido_publico.css' %}?v=1">
 {% endblock %}
-</head>
-<body>
-  {% block content %}
-<div class="pub-wrap">
 
-  <!-- Botón volver al catálogo -->
-  <a href="{% url 'catalogo' %}" class="btn-back">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <polyline points="15 18 9 12 15 6"/>
-    </svg>
-    Volver al catálogo
-  </a>
+{% block content %}
+{% with total=pedido.total pagado=pedido.total_pagado saldo=pedido.saldo por_surtir=pedido.pendiente_surtir %}
+<div class="pagina pedido-pub">
+    <header class="pagina-encabezado">
+        <div>
+            <p class="sobretitulo">Tu pedido</p>
+            <h1>{{ pedido.folio }}</h1>
+            <p class="texto-suave pedido-pub-datos">{{ pedido.cliente_nombre|ocultar_nombre }} · {{ pedido.fecha_creacion|date:"d M Y" }}</p>
+        </div>
+        <span class="badge {% if pedido.estado == 'abierto' %}badge--ambar{% elif pedido.estado == 'liquidado' %}badge--verde{% elif pedido.estado == 'entregado' %}badge--dorado{% else %}badge--rojo{% endif %}">{{ pedido.get_estado_display }}</span>
+    </header>
 
-  <!-- Header -->
-  <div class="pub-header">
-    <div>
-      <p class="pub-brand">Árabes en Reynosa</p>
-      <h1 class="pub-folio">{{ pedido.folio }}</h1>
-      <p class="pub-cliente">{{ pedido.cliente_nombre|ocultar_nombre }}</p>
-      <p class="pub-fecha">{{ pedido.fecha_creacion|date:"d M Y" }}</p>
+    {% if pedido.estado == 'cancelado' %}
+    <p class="aviso aviso--error">Este pedido fue cancelado. Si tienes dudas, escríbenos con tu folio.</p>
+    {% else %}
+    <ol class="pedido-pub-avance" aria-label="Avance del pedido">
+        <li class="hecho">Apartado</li>
+        <li {% if not por_surtir %}class="hecho"{% endif %}>{% if por_surtir %}En camino a tienda{% else %}Listo en tienda{% endif %}</li>
+        <li {% if saldo <= 0 %}class="hecho"{% endif %}>Pagado</li>
+        <li {% if pedido.estado == 'entregado' %}class="hecho"{% endif %}>Entregado</li>
+    </ol>
+    {% endif %}
+
+    <div class="pedido-pub-columnas">
+        <section class="card" aria-labelledby="titulo-perfumes">
+            <h2 id="titulo-perfumes">Perfumes</h2>
+            <ul class="pedido-pub-lista">
+                {% for item in pedido.items.all %}
+                {% if not item.anulado %}
+                {% with pres=item.presentacion p=item.presentacion.perfume %}
+                <li class="pedido-pub-item">
+                    {% if p.imagen_portada %}
+                    <button type="button" class="pedido-pub-foto" data-foto="{{ p.imagen_portada.url }}" data-titulo="{{ p.marca }} {{ p.nombre }}" aria-label="Ampliar foto de {{ p.nombre }}">
+                        <img src="{{ p.imagen_portada.url }}" alt="" loading="lazy" width="72" height="90">
+                    </button>
+                    {% else %}
+                    <span class="pedido-pub-foto" aria-hidden="true">{{ p.nombre|slice:":1" }}</span>
+                    {% endif %}
+
+                    <div class="pedido-pub-info">
+                        <p class="sobretitulo">{{ p.marca }}</p>
+                        <h3>{% if p.activo %}<a href="{% url 'detalle_perfume' pk=p.pk %}">{{ p.nombre }}</a>{% else %}{{ p.nombre }}{% endif %}</h3>
+                        <p class="texto-suave">{{ pres.get_tipo_display }} · {{ pres.volumen_ml }} ml</p>
+                        {% if not item.surtido and pedido.estado != 'cancelado' %}<span class="badge badge--ambar">En camino a tienda</span>{% endif %}
+                    </div>
+
+                    <div class="pedido-pub-precio num">
+                        <strong>${{ item.subtotal|floatformat:"2g" }}</strong>
+                        <span class="texto-suave">{{ item.cantidad }} × ${{ item.precio_unitario|floatformat:"2g" }}</span>
+                    </div>
+
+                    <details class="pedido-pub-perfil">
+                        <summary>Perfil olfativo</summary>
+                        {% if p.descripcion %}<p class="texto-suave">{{ p.descripcion }}</p>{% endif %}
+
+                        <dl class="perfil-olfativo">
+                            {% if p.familia_olfativa %}<div class="perfil-item"><dt>Familia</dt><dd>{{ p.familia_olfativa }}</dd></div>{% endif %}
+                            <div class="perfil-item"><dt>Género</dt><dd>{{ p.get_genero_display }}</dd></div>
+                            {% if p.uso %}<div class="perfil-item"><dt>Uso</dt><dd>{{ p.get_uso_display }}</dd></div>{% endif %}
+                            {% if p.longevidad %}
+                            <div class="perfil-item"><dt>Longevidad</dt><dd>{{ p.get_longevidad_display }}<span class="nivel" aria-hidden="true">{% for i in p.longevidad_nivel|rango %}<span class="on"></span>{% endfor %}{% for i in p.longevidad_nivel|rango_vacio %}<span></span>{% endfor %}</span></dd></div>
+                            {% endif %}
+                            {% if p.estela %}
+                            <div class="perfil-item"><dt>Estela</dt><dd>{{ p.get_estela_display }}<span class="nivel" aria-hidden="true">{% for i in p.estela_nivel|rango %}<span class="on"></span>{% endfor %}{% for i in p.estela_nivel|rango_vacio %}<span></span>{% endfor %}</span></dd></div>
+                            {% endif %}
+                        </dl>
+
+                        {% if p.notas.all %}
+                        <p class="detalle-etiqueta">Notas</p>
+                        <div class="pedido-pub-tags">
+                            {% for nota in p.notas.all %}<span class="tag-color" style="background-color: {{ nota.color }}; color: {{ nota.color_texto }}; --borde: {{ nota.color_borde }};">{{ nota.nombre }}</span>{% endfor %}
+                        </div>
+                        {% endif %}
+                        {% if p.acordes.all %}
+                        <p class="detalle-etiqueta">Acordes</p>
+                        <div class="pedido-pub-tags">
+                            {% for acorde in p.acordes.all %}<span class="tag-color" style="background-color: {{ acorde.color }}; color: {{ acorde.color_texto }}; --borde: {{ acorde.color_borde }};">{{ acorde.nombre }}</span>{% endfor %}
+                        </div>
+                        {% endif %}
+                    </details>
+                </li>
+                {% endwith %}
+                {% endif %}
+                {% endfor %}
+            </ul>
+        </section>
+
+        <aside class="pedido-pub-lateral">
+            <section class="card" aria-labelledby="titulo-pago">
+                <h2 id="titulo-pago">Resumen de pago</h2>
+                <dl class="pedido-pub-pago">
+                    <div><dt>Total del pedido</dt><dd class="num">${{ total|floatformat:"2g" }}</dd></div>
+                    <div><dt>Pagado</dt><dd class="num">${{ pagado|floatformat:"2g" }}</dd></div>
+                    {% if pedido.estado != 'cancelado' %}
+                    <div class="saldo {% if saldo <= 0 %}pagado{% endif %}"><dt>Saldo pendiente</dt><dd class="num">{% if saldo <= 0 %}Liquidado{% else %}${{ saldo|floatformat:"2g" }}{% endif %}</dd></div>
+                    {% endif %}
+                </dl>
+            </section>
+
+            <section class="card">
+                {% if pedido.notas %}
+                <h2>Notas</h2>
+                <p class="texto-suave">{{ pedido.notas|linebreaksbr }}</p>
+                {% else %}
+                <h2>Gracias por tu compra</h2>
+                <p class="texto-suave">Con tu pedido nos ayudas a seguir ofreciendo perfumes de calidad y un servicio confiable. ¡Esperamos que lo disfrutes y que vuelvas pronto!</p>
+                {% endif %}
+            </section>
+
+            <p class="texto-suave">¿Dudas sobre tu pedido? Escríbenos en <a href="https://www.facebook.com/profile.php?id=61591026197308&amp;locale=es_LA" target="_blank" rel="noopener">Facebook</a> con tu folio <strong>{{ pedido.folio }}</strong>.</p>
+            <a class="btn btn--secundario btn--bloque" href="{% url 'catalogo' %}">Volver al catálogo</a>
+        </aside>
     </div>
-    <span class="badge {{ pedido.estado }}">
-      <span class="badge-dot"></span>
-      {{ pedido.get_estado_display }}
-    </span>
-  </div>
-
-  <!-- Perfumes -->
-  <div class="card">
-    <p class="card-title">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M9 3h6l1 4H8L9 3z"/><path d="M8 7c0 0-2 1.5-2 7a6 6 0 0 0 12 0c0-5.5-2-7-2-7"/>
-      </svg>
-      Perfumes
-    </p>
-
-    {% for item in pedido.items.all %}
-    {% with p=item.presentacion.perfume pres=item.presentacion %}
-
-    <div class="item-row">
-
-      
-{% with img=p.imagen_portada %}
-<div class="item-img-wrap{% if img %} clickable{% endif %}"
-     {% if img %}
-     data-url="{{ img.url }}"
-     data-nombre="{{ p.nombre }}"
-     data-marca="{{ p.marca }}"
-     onclick="abrirModal(this.dataset.url, this.dataset.nombre, this.dataset.marca)"
-     {% endif %}>
-  {% if img %}
-    <img src="{{ img.url }}" alt="{{ p.nombre }}" loading="lazy">
-  {% else %}
-    <div class="item-img-placeholder">...</div>
-  {% endif %}
 </div>
 {% endwith %}
 
-      <!-- Info -->
-      <div class="item-body">
-        <p class="item-nombre">
-          <a href="{% url 'detalle_perfume' pk=p.pk %}" class="link-perfume">{{ p.nombre }}</a>
-        </p>
-        <p class="item-marca">{{ p.marca }}</p>
-        <div class="item-meta">
-          <span class="chip">{{ pres.get_tipo_display }}</span>
-          <span class="chip">{{ pres.volumen_ml }} ml</span>
-          {% if p.genero %}<span class="chip">{{ p.get_genero_display }}</span>{% endif %}
-          {% if p.familia_olfativa %}<span class="chip">{{ p.familia_olfativa }}</span>{% endif %}
-        </div>
-      </div>
-
-      <!-- Precio -->
-      <div class="item-precio">
-        <p class="precio-unit">{{ item.cantidad }} × ${{ item.precio_unitario }}</p>
-        <p class="precio-total">${{ item.subtotal }}</p>
-      </div>
-
-      <!-- Acordeón: header clickeable -->
-      <div class="detalle-header" onclick="toggleDetalle(this)">
-        <span class="detalle-header-label">Perfil olfativo</span>
-        <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="6 9 12 15 18 9"/>
-        </svg>
-      </div>
-
-      <!-- Detalle olfativo (ocupa fila completa) -->
-      <div class="perfume-detail">
-        {% if p.descripcion %}
-        <p class="perfume-desc">{{ p.descripcion }}</p>
-        {% endif %}
-
-        {% if p.notas.exists %}
-        <div class="detail-row">
-          <span class="detail-label">Notas</span>
-          {% for nota in p.notas.all %}
-          <span class="tag-color" style="background-color: {{ nota.color }}; color: {{ nota.color_texto }}; --borde: {{ nota.color_borde }};">
-              {{ nota.nombre }}
-          </span>
-          {% endfor %}
-        </div>
-        {% endif %}
-
-        {% if p.acordes.exists %}
-        <div class="detail-row">
-          <span class="detail-label">Acordes</span>
-          {% for acorde in p.acordes.all %}
-          <span class="tag-color" style="background-color: {{ acorde.color }}; color: {{ acorde.color_texto }}; --borde: {{ acorde.color_borde }};">
-              {{ acorde.nombre }}
-          </span>
-          {% endfor %}
-        </div>
-        {% endif %}
-
-        {% load perfume_extras %}
-
-        {% if p.longevidad %}
-        <div class="perfil-item">
-            <span class="perfil-label">Longevidad</span>
-            <div class="dots">
-                {% for i in p.longevidad_nivel|rango %}<span class="dot lleno"></span>{% endfor %}
-                {% for i in p.longevidad_nivel|rango_vacio %}<span class="dot"></span>{% endfor %}
-                <span class="dots-texto">{{ p.get_longevidad_display }}</span>
-            </div>
-        </div>
-        {% endif %}
-
-        {% if p.estela %}
-        <div class="perfil-item">
-            <span class="perfil-label">Estela</span>
-            <div class="dots">
-                {% for i in p.estela_nivel|rango %}<span class="dot lleno"></span>{% endfor %}
-                {% for i in p.estela_nivel|rango_vacio %}<span class="dot"></span>{% endfor %}
-                <span class="dots-texto">{{ p.get_estela_display }}</span>
-            </div>
-        </div>
-        {% endif %}
-
-        {% if p.uso %}
-        <div class="detail-row">
-          <span class="detail-label">Uso</span>
-          <span class="tag">{{ p.get_uso_display }}</span>
-        </div>
-        {% endif %}
-      </div>
-
+<dialog class="dialogo pedido-pub-dialogo" id="dialogoFoto" aria-labelledby="dialogoTitulo">
+    <img id="dialogoImagen" alt="">
+    <div class="pedido-pub-dialogo-pie">
+        <p id="dialogoTitulo"></p>
+        <form method="dialog"><button class="btn btn--secundario btn--chico">Cerrar</button></form>
     </div>
-    {% endwith %}
-    {% endfor %}
-  </div>
+</dialog>
+{% endblock %}
 
-  <!-- Resumen de pago -->
-  <div class="card">
-    <p class="card-title">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>
-      </svg>
-      Resumen de pago
-    </p>
-    <div class="pago-row">
-      <span class="label">Total del pedido</span>
-      <span class="value">${{ pedido.total }}</span>
-    </div>
-    <div class="pago-row">
-      <span class="label">Total pagado</span>
-      <span class="value">${{ pedido.total_pagado }}</span>
-    </div>
-    <div class="pago-row saldo {% if pedido.saldo <= 0 %}pagado{% endif %}">
-      <span class="label">Saldo pendiente</span>
-      <span class="value">{% if pedido.saldo <= 0 %}Liquidado{% else %}${{ pedido.saldo }}{% endif %}</span>
-    </div>
-  </div>
-
-  <!-- Notas -->
-  {% if pedido.notas %}
-  <div class="card">
-    <p class="card-title">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
-      </svg>
-      Notas
-    </p>
-    <p class="notas-text">{{ pedido.notas }}</p>
-  </div>
-  {% else %}
-  <div class="card">
-    <p class="card-title">
-      Gracias por apoyar el emprendimiento:
-    </p>
-    <p class="notas-text">
-      con tu pedido nos ayudas a seguir ofreciendo perfumes de calidad y un servicio confiable. ¡Esperamos que disfrutes tu compra! <br><br>
-      ¡vuelve pronto!
-      </p>
-  </div>
-  {% endif %}
-
-  <!-- Footer -->
-  <div class="pub-footer">
-    <strong>Árabes en Reynosa</strong>  ·  Gracias por tu preferencia <br><br>
-    Si tienes alguna duda o comentario sobre tu pedido, no dudes en contactarnos.<br><br>
-    <strong>Siguenos en:</strong>
-    <svg xmlns="http://www.w3.org/2000/svg" x="0px" y="0px" width="100" height="100" viewBox="0,0,256,256">
-<g fill="#fbbf24" fill-rule="nonzero" stroke="none" stroke-width="1" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="10" stroke-dasharray="" stroke-dashoffset="0" font-family="none" font-weight="none" font-size="none" text-anchor="none" style="mix-blend-mode: normal"><g transform="scale(5.12,5.12)"><path d="M25,3c-12.15,0 -22,9.85 -22,22c0,11.03 8.125,20.137 18.712,21.728v-15.897h-5.443v-5.783h5.443v-3.848c0,-6.371 3.104,-9.168 8.399,-9.168c2.536,0 3.877,0.188 4.512,0.274v5.048h-3.612c-2.248,0 -3.033,2.131 -3.033,4.533v3.161h6.588l-0.894,5.783h-5.694v15.944c10.738,-1.457 19.022,-10.638 19.022,-21.775c0,-12.15 -9.85,-22 -22,-22z"></path></g></g>
-</svg><a href="https://www.facebook.com/profile.php?id=61591026197308&locale=es_LA" target="_blank">Árabes en Reynosa</a>
-  </div>
-<!-- Estructura del Modal -->
-<div id="imgModal" class="img-modal-overlay" onclick="cerrarModal(event)">
-  <div class="img-modal">
-    <img id="imgModalSrc" src="" alt="Imagen del perfume">
-    <div class="img-modal-footer">
-      <div>
-        <p id="imgModalNombre" class="img-modal-nombre"></p>
-        <p id="imgModalMarca" class="img-modal-marca"></p>
-      </div>
-      <button class="btn-modal-close" onclick="cerrarModalBtn()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="18" y1="6" x2="6" y2="18"></line>
-          <line x1="6" y1="6" x2="18" y2="18"></line>
-        </svg>
-      </button>
-    </div>
-  </div>
-</div>
-</div>
-
+{% block extra_js %}
 <script>
-  function abrirModal(url, nombre, marca) {
-    const modal = document.getElementById('imgModal');
-    const img = document.getElementById('imgModalSrc');
-    const txtNombre = document.getElementById('imgModalNombre');
-    const txtMarca = document.getElementById('imgModalMarca');
-
-    if (modal && img) {
-      img.src = url;
-      txtNombre.textContent = nombre;
-      txtMarca.textContent = marca;
-      modal.classList.add('active');
-      document.body.style.overflow = 'hidden';
-    }
-  }
-
-  function cerrarModalBtn() {
-    document.getElementById('imgModal').classList.remove('active');
-    document.body.style.overflow = '';
-  }
-
-  function cerrarModal(e) {
-    // Solo cierra si se hace click en el fondo (overlay), no en la caja del modal
-    if (e.target.id === 'imgModal') cerrarModalBtn();
-  }
-
-  // Cerrar con tecla Escape
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') cerrarModalBtn();
-  });
-
-  function toggleDetalle(header) {
-    const detalle = header.nextElementSibling;
-    const chevron = header.querySelector('.chevron');
-    const isOpen = detalle.classList.contains('open');
-
-    document.querySelectorAll('.perfume-detail.open').forEach(d => d.classList.remove('open'));
-    document.querySelectorAll('.chevron').forEach(c => c.style.transform = '');
-
-    if (!isOpen) {
-      detalle.classList.add('open');
-      chevron.style.transform = 'rotate(180deg)';
-    }
-  }
+    (function () {
+        const dialogo = document.getElementById("dialogoFoto");
+        const imagen = document.getElementById("dialogoImagen");
+        document.querySelectorAll("button[data-foto]").forEach((boton) => {
+            boton.addEventListener("click", () => {
+                imagen.src = boton.dataset.foto;
+                imagen.alt = boton.dataset.titulo;
+                document.getElementById("dialogoTitulo").textContent = boton.dataset.titulo;
+                dialogo.showModal();
+            });
+        });
+        dialogo.addEventListener("click", (e) => { if (e.target === dialogo) dialogo.close(); });
+    })();
 </script>
 {% endblock %}
-</body>
-</html>

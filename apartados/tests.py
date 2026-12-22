@@ -404,3 +404,160 @@ class ApartadosInventarioTests(TestCase):
         self.assertTrue(pago.anulado)
         self.assertEqual(pago.movimiento_reembolso.estado, "pendiente")
         self.assertTrue(movimiento_original.corregido)
+
+
+@override_settings(
+    STORAGES={
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+        },
+    }
+)
+class PedidosPorSurtirTests(TestCase):
+    def setUp(self):
+        self.client.force_login(
+            get_user_model().objects.create_user(
+                username="staff-surtir", password="prueba-segura", is_staff=True
+            )
+        )
+        self.perfume = Perfume.objects.create(
+            nombre="Perfume nuevo", marca="Marca", genero="unisex"
+        )
+        self.original = Presentacion.objects.create(
+            perfume=self.perfume, tipo="original", volumen_ml="100", precio=Decimal("900.00")
+        )
+        self.decant = Presentacion.objects.create(
+            perfume=self.perfume, tipo="decant", volumen_ml="5", precio=Decimal("100.00")
+        )
+
+    def _crear(self, *lineas):
+        datos = {
+            "cliente_nombre": "Cliente que pagó por adelantado",
+            "items-TOTAL_FORMS": str(len(lineas)),
+            "items-INITIAL_FORMS": "0",
+            "items-MIN_NUM_FORMS": "1",
+            "items-MAX_NUM_FORMS": "1000",
+        }
+        for i, (presentacion, cantidad) in enumerate(lineas):
+            datos[f"items-{i}-presentacion"] = str(presentacion.pk)
+            datos[f"items-{i}-cantidad"] = str(cantidad)
+            datos[f"items-{i}-precio_unitario"] = str(presentacion.precio)
+        with patch("apartados.views.PedidoApartado.generar_codigo_qr"):
+            respuesta = self.client.post(reverse("apartados:crear"), datos)
+        self.assertEqual(respuesta.status_code, 302)
+        return PedidoApartado.objects.latest("pk")
+
+    def _cantidad(self, presentacion):
+        presentacion.refresh_from_db()
+        presentacion.inventario.refresh_from_db()
+        return presentacion.inventario.cantidad
+
+    def test_pedido_sin_existencia_se_crea_por_surtir(self):
+        pedido = self._crear((self.original, 1))
+
+        item = pedido.items.get()
+        self.assertFalse(item.surtido)
+        self.assertTrue(pedido.pendiente_surtir)
+        self.assertFalse(pedido.inventario_descontado)
+        self.assertEqual(self._cantidad(self.original), Decimal("0"))
+        self.assertFalse(
+            MovimientoInventario.objects.filter(referencia_tipo="pedido").exists()
+        )
+
+    def test_pedido_mixto_descuenta_solo_lo_que_hay(self):
+        registrar_movimiento(self.decant.inventario_id, 20, "saldo_inicial")
+        pedido = self._crear((self.decant, 2), (self.original, 1))
+
+        self.assertTrue(pedido.items.get(presentacion=self.decant).surtido)
+        self.assertFalse(pedido.items.get(presentacion=self.original).surtido)
+        self.assertTrue(pedido.inventario_descontado)
+        self.assertEqual(self._cantidad(self.decant), Decimal("10"))
+
+    def test_surtir_cuando_llega_la_mercancia(self):
+        pedido = self._crear((self.original, 1))
+        registrar_movimiento(self.original.inventario_id, 2, "compra")
+
+        respuesta = self.client.post(reverse("apartados:surtir_pedido", args=[pedido.pk]))
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertFalse(pedido.pendiente_surtir)
+        self.assertTrue(pedido.items.get().surtido)
+        self.assertEqual(self._cantidad(self.original), Decimal("1"))
+
+    def test_surtir_pendientes_respeta_orden_de_llegada(self):
+        primero = self._crear((self.original, 1))
+        segundo = self._crear((self.original, 1))
+        registrar_movimiento(self.original.inventario_id, 1, "compra")
+
+        self.client.post(reverse("apartados:por_surtir"))
+
+        self.assertFalse(primero.pendiente_surtir)
+        self.assertTrue(segundo.pendiente_surtir)
+        self.assertEqual(self._cantidad(self.original), Decimal("0"))
+
+    def test_no_se_entrega_con_productos_por_surtir(self):
+        pedido = self._crear((self.original, 1))
+        PagoApartado.objects.create(
+            pedido=pedido, fecha="2026-01-01", monto=Decimal("900.00"), metodo="efectivo"
+        )
+        pedido.actualizar_estado_pago()
+
+        self.client.post(
+            reverse("apartados:cambiar_estado", args=[pedido.pk]), {"estado": "entregado"}
+        )
+
+        pedido.refresh_from_db()
+        self.assertEqual(pedido.estado, "liquidado")
+
+    def test_cancelar_mixto_devuelve_solo_lo_descontado(self):
+        registrar_movimiento(self.decant.inventario_id, 20, "saldo_inicial")
+        pedido = self._crear((self.decant, 2), (self.original, 1))
+
+        self.client.post(reverse("apartados:cancelar_pedido", args=[pedido.pk]))
+
+        pedido.refresh_from_db()
+        self.assertEqual(pedido.estado, "cancelado")
+        self.assertEqual(self._cantidad(self.decant), Decimal("20"))
+        self.assertEqual(self._cantidad(self.original), Decimal("0"))
+        self.assertFalse(pedido.pendiente_surtir)
+
+    def test_editar_pedido_con_pendientes_vuelve_a_intentar(self):
+        pedido = self._crear((self.decant, 2))
+        item = pedido.items.get()
+        self.assertFalse(item.surtido)
+        registrar_movimiento(self.decant.inventario_id, 50, "compra")
+
+        datos = {
+            "cliente_nombre": pedido.cliente_nombre,
+            "items-TOTAL_FORMS": "1",
+            "items-INITIAL_FORMS": "1",
+            "items-MIN_NUM_FORMS": "1",
+            "items-MAX_NUM_FORMS": "1000",
+            "items-0-id": str(item.pk),
+            "items-0-presentacion": str(self.decant.pk),
+            "items-0-cantidad": "3",
+            "items-0-precio_unitario": "100.00",
+        }
+        self.client.post(reverse("apartados:editar_pedido", args=[pedido.pk]), datos)
+
+        item.refresh_from_db()
+        self.assertTrue(item.surtido)
+        self.assertEqual(self._cantidad(self.decant), Decimal("35"))
+
+    def test_lista_por_surtir_calcula_faltante(self):
+        registrar_movimiento(self.decant.inventario_id, 3, "saldo_inicial")
+        self._crear((self.decant, 2))  # requiere 10 ml, hay 3
+
+        respuesta = self.client.get(reverse("apartados:por_surtir"))
+
+        self.assertEqual(respuesta.status_code, 200)
+        grupo = respuesta.context["grupos"][0]
+        self.assertEqual(grupo["requerido"], Decimal("10"))
+        self.assertEqual(grupo["disponible"], Decimal("3"))
+        self.assertEqual(grupo["faltante"], Decimal("7"))
+        self.assertContains(respuesta, "Registrar compra")
+        detalle = self.client.get(
+            reverse("apartados:detalle", args=[PedidoApartado.objects.get().pk])
+        )
+        self.assertContains(detalle, "Por surtir")

@@ -12,11 +12,11 @@
         </p>
         <form method="POST">
             {% csrf_token %}
-            <button type="submit" class="btn-primary" style="background:#8b0000;">Sí, eliminar</button>
+            <button type="submit" class="btn btn--peligro">Sí, eliminar</button>
             {% if cancelar_pk %}
-            <a href="{% url cancelar_url cancelar_pk %}" class="btn-secondary" style="margin-left:1rem;">Cancelar</a>
+            <a href="{% url cancelar_url cancelar_pk %}" class="btn btn--secundario" style="margin-left:1rem;">Cancelar</a>
             {% else %}
-            <a href="{% url cancelar_url %}" class="btn-secondary" style="margin-left:1rem;">Cancelar</a>
+            <a href="{% url cancelar_url %}" class="btn btn--secundario" style="margin-left:1rem;">Cancelar</a>
             {% endif %}
         </form>
     </div>

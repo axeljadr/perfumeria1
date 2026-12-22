@@ -5,39 +5,7 @@
   <h2><i class="fas fa-file-invoice-dollar"></i> Generar Lista de Precios</h2>
 </div>
 
-<!-- Filtros -->
-<div class="card mb-4">
-  <div class="card-body">
-    <div class="row g-3">
-      <div class="col-md-3">
-        <label class="form-label">Género</label>
-        <select id="f-genero" class="form-select">
-          <option value="">Todos</option>
-          {% for value, label in generos %}
-          <option value="{{ value }}">{{ label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="col-md-3">
-        <label class="form-label">Familia Olfativa</label>
-        <select id="f-familia" class="form-select">
-          <option value="">Todas</option>
-          {% for familia in familias %}
-          <option value="{{ familia.id }}">{{ familia.nombre }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="col-md-3">
-        <label class="form-label">Marca</label>
-        <input type="text" id="f-marca" class="form-control" />
-      </div>
-      <div class="col-md-3">
-        <label class="form-label">Nombre</label>
-        <input type="text" id="f-nombre" class="form-control" />
-      </div>
-    </div>
-  </div>
-</div>
+{% include 'filtros/panel.html' %}
 
 <!-- Selección y generación del PDF -->
 <form
@@ -47,13 +15,26 @@
   id="form-pdf"
 >
   {% csrf_token %}
+  <div id="campos-seleccion"></div>
+
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <p class="fl-resumen mb-0" role="status">
+      <span><strong id="total-visibles">0</strong> en la lista</span>
+      <span><strong id="total-elegidos">0</strong> seleccionadas</span>
+      <button type="button" class="btn btn-link btn-sm p-0" id="quitar-seleccion" hidden>Quitar selección</button>
+    </p>
+    <button type="submit" class="btn btn-primary" id="generar" disabled>
+      <i class="fas fa-file-pdf" aria-hidden="true"></i> Generar PDF
+    </button>
+  </div>
+
   <div class="card">
-    <div class="card-body p-0">
-      <table class="table table-hover" id="tabla-perfumes" style="width: 100%">
+    <div class="table-responsive" style="max-height: 65vh">
+      <table class="table table-hover mb-0">
         <thead>
           <tr>
             <th style="width: 40px">
-              <input type="checkbox" id="check-all" />
+              <input type="checkbox" id="check-all" aria-label="Seleccionar todas las de la lista" />
             </th>
             <th>Marca</th>
             <th>Fragancia</th>
@@ -64,98 +45,116 @@
       </table>
     </div>
   </div>
-
-  <div class="mt-3">
-    <button type="submit" class="btn btn-primary">
-      <i class="fas fa-file-pdf"></i> Generar PDF
-    </button>
-  </div>
 </form>
-{% endblock %} 
+{% endblock %}
 {% block extra_js %}
 <script>
-  let tabla = null;
-  const seleccionados = new Set();
+  (function () {
+    const URL_DATOS = "{% url 'contabilidad:lista_precios_perfumes_json' %}";
+    const filtros = document.querySelector("form[data-filtros]");
+    const cuerpo = document.getElementById("tbody-perfumes");
+    const todas = document.getElementById("check-all");
+    const quitar = document.getElementById("quitar-seleccion");
+    const seleccion = new Set(); // se conserva al cambiar de filtro
+    let visibles = [];
+    let consulta = 0;
 
-  function renderFilas(perfumes) {
-    const tbody = document.getElementById("tbody-perfumes");
-    tbody.innerHTML = "";
+    function celda(contenido) {
+      const td = document.createElement("td");
+      td.append(contenido);
+      return td;
+    }
 
-    perfumes.forEach((p) => {
-      const checked = seleccionados.has(p.id) ? "checked" : "";
+    function actualizar() {
+      const elegidasVisibles = visibles.filter((id) => seleccion.has(id)).length;
+      todas.checked = visibles.length > 0 && elegidasVisibles === visibles.length;
+      todas.indeterminate = elegidasVisibles > 0 && !todas.checked;
+      document.getElementById("total-visibles").textContent = visibles.length;
+      document.getElementById("total-elegidos").textContent = seleccion.size;
+      document.getElementById("generar").disabled = seleccion.size === 0;
+      quitar.hidden = seleccion.size === 0;
+    }
+
+    function mensaje(texto) {
+      const td = celda(texto);
+      td.colSpan = 4;
+      td.className = "text-center text-secondary py-4";
       const tr = document.createElement("tr");
-      tr.innerHTML = `
-            <td><input type="checkbox" name="perfumes" value="${p.id}" class="perfume-check" ${checked}></td>
-            <td>${p.marca}</td>
-            <td>${p.nombre}</td>
-            <td>${p.genero}</td>
-        `;
-      tbody.appendChild(tr);
+      tr.append(td);
+      cuerpo.replaceChildren(tr);
+    }
+
+    function pintar(perfumes) {
+      visibles = perfumes.map((p) => p.id);
+      if (!perfumes.length) mensaje("Ninguna fragancia coincide con estos filtros.");
+      else cuerpo.replaceChildren(...perfumes.map((p) => {
+        const casilla = document.createElement("input");
+        casilla.type = "checkbox";
+        casilla.value = p.id;
+        casilla.checked = seleccion.has(p.id);
+        casilla.setAttribute("aria-label", `Seleccionar ${p.marca} ${p.nombre}`);
+        const tr = document.createElement("tr");
+        tr.append(celda(casilla), celda(p.marca), celda(p.nombre), celda(p.genero));
+        return tr;
+      }));
+      actualizar();
+    }
+
+    async function cargar() {
+      const turno = ++consulta;
+      const params = new URLSearchParams(new FormData(filtros));
+      try {
+        const respuesta = await fetch(`${URL_DATOS}?${params}`);
+        if (!respuesta.ok) throw new Error(respuesta.status);
+        const datos = await respuesta.json();
+        if (turno === consulta) pintar(datos.perfumes);
+      } catch (error) {
+        if (turno !== consulta) return;
+        visibles = [];
+        mensaje("No se pudo cargar la lista. Intenta de nuevo.");
+        actualizar();
+      }
+    }
+
+    // Aquí los filtros actualizan la tabla sin recargar, para no perder la selección.
+    let espera;
+    filtros.addEventListener("submit", (e) => { e.preventDefault(); cargar(); });
+    filtros.addEventListener("change", (e) => { if (e.target.name) cargar(); });
+    filtros.addEventListener("input", (e) => {
+      if (e.target.type !== "search" || !e.target.name) return;
+      clearTimeout(espera);
+      espera = setTimeout(cargar, 300);
     });
 
-    document.querySelectorAll(".perfume-check").forEach((cb) => {
-      cb.addEventListener("change", function () {
-        const id = Number.parseInt(this.value);
-        if (this.checked) {
-          seleccionados.add(id);
-        } else {
-          seleccionados.delete(id);
-        }
-      });
+    cuerpo.addEventListener("change", (e) => {
+      const id = Number(e.target.value);
+      if (e.target.checked) seleccion.add(id);
+      else seleccion.delete(id);
+      actualizar();
     });
-  }
-
-  function cargarPerfumes() {
-    const params = new URLSearchParams({
-      genero: document.getElementById("f-genero").value,
-      familia_olfativa: document.getElementById("f-familia").value,
-      marca: document.getElementById("f-marca").value,
-      nombre: document.getElementById("f-nombre").value,
+    todas.addEventListener("change", () => {
+      visibles.forEach((id) => (todas.checked ? seleccion.add(id) : seleccion.delete(id)));
+      cuerpo.querySelectorAll("input").forEach((c) => { c.checked = todas.checked; });
+      actualizar();
+    });
+    quitar.addEventListener("click", () => {
+      seleccion.clear();
+      cuerpo.querySelectorAll("input").forEach((c) => { c.checked = false; });
+      actualizar();
     });
 
-    fetch(
-      `{% url 'contabilidad:lista_precios_perfumes_json' %}?${params.toString()}`,
-    )
-      .then((res) => res.json())
-      .then((data) => {
-        if (tabla) {
-          tabla.destroy();
-        }
-        renderFilas(data.perfumes);
-        tabla = $("#tabla-perfumes").DataTable({
-          language: {
-            url: "//cdn.datatables.net/plug-ins/1.13.6/i18n/es-ES.json",
-          },
-          pageLength: 25,
-          responsive: true,
-          columnDefs: [{ orderable: false, targets: [0] }],
-        });
-      });
-  }
-
-  $(document).ready(function () {
-    cargarPerfumes();
-
-    let timeout;
-    ["f-genero", "f-familia", "f-marca", "f-nombre"].forEach((id) => {
-      document.getElementById(id).addEventListener("input", function () {
-        clearTimeout(timeout);
-        timeout = setTimeout(cargarPerfumes, 300);
-      });
-      document.getElementById(id).addEventListener("change", cargarPerfumes);
+    // Se envía toda la selección, también la que el filtro actual no muestra.
+    document.getElementById("form-pdf").addEventListener("submit", () => {
+      document.getElementById("campos-seleccion").replaceChildren(...[...seleccion].map((id) => {
+        const campo = document.createElement("input");
+        campo.type = "hidden";
+        campo.name = "perfumes";
+        campo.value = id;
+        return campo;
+      }));
     });
 
-    document
-      .getElementById("check-all")
-      .addEventListener("change", function () {
-        const checkThis = this.checked;
-        document.querySelectorAll(".perfume-check").forEach((cb) => {
-          cb.checked = checkThis;
-          const id = Number.parseInt(cb.value);
-          if (checkThis) seleccionados.add(id);
-          else seleccionados.delete(id);
-        });
-      });
-  });
+    cargar();
+  })();
 </script>
 {% endblock %}

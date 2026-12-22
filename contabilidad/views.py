@@ -1,9 +1,19 @@
 from django.shortcuts import render, redirect, get_object_or_404 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
-from django.db.models import Sum, Q
+from django.db.models import (
+    Case,
+    Count,
+    DecimalField,
+    F,
+    OuterRef,
+    Q,
+    Subquery,
+    Sum,
+    Value,
+    When,
+)
+from django.db.models.functions import Cast, Coalesce, Length
 from django.contrib.admin.views.decorators import staff_member_required
-from django.core.paginator import Paginator
 from django.db import transaction
 from django.urls import reverse
 
@@ -13,6 +23,20 @@ from .servicios_inventario import (
     registrar_movimiento,
     obtener_articulo,
     SinExistencia,
+    unidades_disponibles,
+)
+from perfumeria.filtros import (
+    Busqueda,
+    ConjuntoFiltros,
+    Interruptor,
+    Opciones,
+    RangoFechas,
+    RangoNumero,
+    filtro_marca,
+    opciones_modelo,
+    opciones_perfume,
+    opciones_texto,
+    opciones_volumen,
 )
 from django.utils import timezone
 from decimal import Decimal, InvalidOperation, ROUND_CEILING
@@ -23,7 +47,7 @@ from datetime import datetime, timedelta
 from .models import (
     Compra, Presentacion, Movimiento, Concepto, 
     ConfiguracionDecant, Perfume, Inventario, MovimientoInventario,
-    PresentacionInsumo,
+    PresentacionInsumo, ReservaInventario,
 )
 from catalogo.models import Perfume, FamiliaOlfativa
 from .forms import (
@@ -33,7 +57,6 @@ from .forms import (
     PresentacionInsumoFormSet,
     PresentacionBatchForm,
     MovimientoForm,
-    MovimientoFiltroForm,
     ConfiguracionDecantForm,
     ReporteForm,
     InventarioForm,
@@ -48,95 +71,155 @@ from .utils import get_balance, get_resumen_mensual
 # DASHBOARD PRINCIPAL
 # ============================================================
 
-@login_required
+@staff_member_required
 def dashboard(request):
-    """Dashboard principal de gestión"""
-    # Balance general
-    balance = get_balance()
+    """Dashboard: números del mes y lo que hay que atender hoy."""
+    from django.db.models import F
+
+    from apartados.models import PedidoApartado
+    from tienda.models import PedidoOnline
+
     resumen_mes = get_resumen_mensual()
-    
-    # Últimos movimientos
+
     ultimos_movimientos = Movimiento.objects.filter(
         estado='confirmado'
-    ).select_related('concepto')[:10]
-    
-    # Últimas compras
-    ultimas_compras = Compra.objects.filter(
-        estado='completada'
-    ).select_related('perfume')[:5]
-    
-    # Compras pendientes
-    compras_pendientes = Compra.objects.filter(
-        estado='en_proceso'
+    ).select_related('concepto')[:8]
+
+    compras_pendientes = Compra.objects.filter(estado='en_proceso').count()
+
+    stock_bajo_qs = Inventario.objects.filter(
+        activo=True, stock_minimo__gt=0, cantidad__lte=F("stock_minimo")
+    ).exclude(categoria="regalo").order_by("cantidad", "nombre")
+
+    pedidos_activos = PedidoApartado.objects.filter(estado__in=("abierto", "liquidado"))
+    por_surtir = (
+        pedidos_activos.filter(items__anulado=False, items__surtido=False).distinct().count()
+    )
+    listos_entregar = (
+        pedidos_activos.filter(estado="liquidado")
+        .exclude(items__anulado=False, items__surtido=False)
+        .count()
+    )
+    pedidos_web = PedidoOnline.objects.filter(
+        Q(estado__in=("pagado", "preparando", "sin_stock")) | Q(requiere_reembolso=True)
     ).count()
-    
-    stock_bajo = [
-        presentacion
-        for presentacion in Presentacion.objects.filter(
-            activo=True
-        ).select_related("perfume", "inventario")
-        if presentacion.stock < 5
-    ][:10]
-    
-    # Totales
-    total_perfumes = Perfume.objects.filter(activo=True).count()
-    total_presentaciones = Presentacion.objects.filter(activo=True).count()
-    
+    reembolsos_pendientes = Movimiento.objects.filter(
+        estado="pendiente", concepto__tipo="egreso"
+    ).count()
+
+    pendientes = [
+        {
+            "titulo": "Pedidos por surtir",
+            "detalle": "Apartados sin existencia: revisa la lista de compras",
+            "cantidad": por_surtir,
+            "url": reverse("apartados:por_surtir"),
+            "tono": "ambar",
+        },
+        {
+            "titulo": "Listos para entregar",
+            "detalle": "Pagados y con todo surtido",
+            "cantidad": listos_entregar,
+            "url": reverse("apartados:lista_pedidos") + "?estado=liquidado&surtido=completo",
+            "tono": "verde",
+        },
+        {
+            "titulo": "Pedidos web por atender",
+            "detalle": "Pagados, en preparación o que requieren revisión",
+            "cantidad": pedidos_web,
+            "url": reverse("tienda:panel_lista"),
+            "tono": "azul",
+        },
+        {
+            "titulo": "Compras en proceso",
+            "detalle": "Procésalas cuando llegue la mercancía",
+            "cantidad": compras_pendientes,
+            "url": reverse("contabilidad:compra_list") + "?estado=en_proceso",
+            "tono": "azul",
+        },
+        {
+            "titulo": "Reembolsos pendientes",
+            "detalle": "Egresos marcados como pendientes",
+            "cantidad": reembolsos_pendientes,
+            "url": reverse("contabilidad:movimiento_list") + "?estado=pendiente&tipo=egreso",
+            "tono": "rojo",
+        },
+        {
+            "titulo": "Inventario bajo",
+            "detalle": "Artículos en o por debajo de su mínimo",
+            "cantidad": stock_bajo_qs.count(),
+            "url": reverse("contabilidad:inventario_list") + "?existencia=bajo",
+            "tono": "rojo",
+        },
+    ]
+
     context = {
-        'balance': balance,
         'resumen_mes': resumen_mes,
+        'hoy': timezone.localdate(),
         'ultimos_movimientos': ultimos_movimientos,
-        'ultimas_compras': ultimas_compras,
         'compras_pendientes': compras_pendientes,
-        'stock_bajo': stock_bajo,
-        'total_perfumes': total_perfumes,
-        'total_presentaciones': total_presentaciones,
+        'stock_bajo': stock_bajo_qs.select_related("perfume")[:8],
+        'pendientes': [p for p in pendientes if p["cantidad"]],
+        'total_perfumes': Perfume.objects.filter(activo=True).count(),
     }
-    
+
     return render(request, 'contabilidad/dashboard.html', context)
 
 
 # ============================================================
 # VISTAS DE COMPRAS
 # ============================================================
-@login_required
+@staff_member_required
 def adquisicion_nueva(request):
     return render(request, 'contabilidad/compras/adquisicion_tipo.html')
 
 
-@login_required
+@staff_member_required
 def compra_list(request):
     """Lista de compras con filtros"""
-    compras = Compra.objects.select_related('perfume', 'movimiento_contable').all()
-    
-    # Filtros
-    estado = request.GET.get('estado')
-    if estado:
-        compras = compras.filter(estado=estado)
-    
-    perfume_id = request.GET.get('perfume')
-    if perfume_id:
-        compras = compras.filter(perfume_id=perfume_id)
-    
-    fecha_inicio = request.GET.get('fecha_inicio')
-    if fecha_inicio:
-        compras = compras.filter(fecha_compra__gte=fecha_inicio)
-    
-    fecha_fin = request.GET.get('fecha_fin')
-    if fecha_fin:
-        compras = compras.filter(fecha_compra__lte=fecha_fin)
-    
+    comprados = Perfume.objects.filter(compras__isnull=False).distinct()
+    proveedores = Compra.objects.order_by().values_list('proveedor', flat=True).distinct()
+    filtros = ConjuntoFiltros(
+        request,
+        [
+            Busqueda(
+                campos=['perfume__nombre', 'perfume__marca', 'proveedor', 'notas'],
+                exactos=['pk'],
+                placeholder='Perfume, proveedor, nota o # de compra',
+            ),
+            Opciones('estado', 'Estado', Compra.ESTADO_CHOICES, campo='estado', rapido=True),
+            RangoFechas('fecha', 'Fecha de compra', campo='fecha_compra'),
+            RangoNumero('costo', 'Costo total', campo='costo_total'),
+            Opciones('proveedor', 'Proveedor', opciones_texto(proveedores), campo='proveedor'),
+            filtro_marca(comprados, campo='perfume__marca'),
+            Opciones('perfume', 'Perfume', opciones_perfume(comprados), campo='perfume'),
+        ],
+        ordenes=[
+            ('recientes', 'Últimas registradas', ['-pk']),
+            ('-fecha', 'Fecha: más reciente', ['-fecha_compra', '-pk']),
+            ('fecha', 'Fecha: más antigua', ['fecha_compra', 'pk']),
+            ('-costo', 'Mayor costo', ['-costo_total', '-pk']),
+            ('costo', 'Menor costo', ['costo_total', '-pk']),
+            ('perfume', 'Perfume A–Z', ['perfume__marca', 'perfume__nombre', '-pk']),
+        ],
+    )
+    compras = filtros.aplicar(Compra.objects.select_related('perfume', 'movimiento_contable'))
+    resumen = compras.order_by().aggregate(
+        cantidad=Count('pk'), invertido=Sum('costo_total'), piezas=Sum('cantidad_comprada')
+    )
+
     context = {
-        'compras': compras,
-        'perfumes': Perfume.objects.filter(activo=True),
-        'total_compras': compras.count(),
-        'total_invertido': compras.aggregate(Sum('costo_total'))['costo_total__sum'] or 0,
+        'compras': filtros.paginar(compras, 30),
+        'filtros': filtros,
+        'total_compras': resumen['cantidad'],
+        'total_invertido': resumen['invertido'] or 0,
+        'total_piezas': resumen['piezas'] or 0,
+        'compras_pendientes': Compra.objects.filter(estado='en_proceso').count(),
     }
-    
+
     return render(request, 'contabilidad/compras/compra_list.html', context)
 
 
-@login_required
+@staff_member_required
 def compra_create(request):
     perfume_id = request.GET.get('perfume_id')
 
@@ -168,7 +251,7 @@ def compra_create(request):
         'perfumes': Perfume.objects.filter(activo=True).order_by('marca', 'nombre'),
     })
 
-@login_required
+@staff_member_required
 def compra_update(request, pk):
     compra = get_object_or_404(Compra, pk=pk)
 
@@ -195,7 +278,7 @@ def compra_update(request, pk):
     })
 
 
-@login_required
+@staff_member_required
 def compra_detail(request, pk):
     """Detalle y confirmación de una compra."""
 
@@ -244,7 +327,7 @@ def compra_detail(request, pk):
     })
 
 
-@login_required
+@staff_member_required
 def compra_delete(request, pk):
     """Eliminar una compra (solo si está en proceso)"""
     compra = get_object_or_404(Compra, pk=pk)
@@ -265,26 +348,79 @@ def compra_delete(request, pk):
 # VISTAS DE PRESENTACIONES
 # ============================================================
 
-@login_required
+@staff_member_required
 def presentacion_list(request):
     """Lista de presentaciones con filtros"""
-    presentaciones = Presentacion.objects.select_related('perfume', 'inventario').filter(activo=True)
-    
-    perfume_id = request.GET.get('perfume')
-    if perfume_id:
-        presentaciones = presentaciones.filter(perfume_id=perfume_id)
-    
-    tipo = request.GET.get('tipo')
-    if tipo:
-        presentaciones = presentaciones.filter(tipo=tipo)
-    
-    presentaciones = list(presentaciones)
+    perfumes = Perfume.objects.filter(presentaciones__isnull=False).distinct()
+    filtros = ConjuntoFiltros(
+        request,
+        [
+            Busqueda(
+                campos=['perfume__nombre', 'perfume__marca', 'perfume__inspirado_en', 'tipo'],
+                exactos=['volumen_ml'],
+                placeholder='Perfume, marca, tipo o tamaño (ej. yara decant 5ml)',
+            ),
+            Opciones('tipo', 'Tipo', Presentacion.TIPO_CHOICES, campo='tipo', rapido=True),
+            Opciones('ml', 'Tamaño', opciones_volumen(Presentacion.objects.all()), campo='volumen_ml'),
+            RangoNumero('precio', 'Precio', campo='precio'),
+            # La existencia se calcula en Python: depende del volumen y las reservas
+            Opciones(
+                'existencia',
+                'Existencia',
+                [('sin', 'Agotado'), ('bajo', 'Quedan menos de 5'), ('suficiente', '5 o más')],
+            ),
+            Opciones(
+                'activo',
+                'Visibilidad',
+                [('si', 'Activas', Q(activo=True)), ('no', 'Inactivas', Q(activo=False))],
+                inicial=('si',),
+            ),
+            filtro_marca(perfumes, campo='perfume__marca'),
+            Opciones('perfume', 'Perfume', opciones_perfume(perfumes), campo='perfume'),
+            Opciones('genero', 'Género', Perfume.GENERO_CHOICES, campo='perfume__genero'),
+            Opciones(
+                'familia',
+                'Familia olfativa',
+                opciones_modelo(FamiliaOlfativa.objects.all()),
+                campo='perfume__familia_olfativa',
+            ),
+            Interruptor('automatico', 'Precio automático', Q(precio_automatico=True)),
+        ],
+        ordenes=[
+            # volumen_ml es texto: por longitud primero, 5 va antes que 10
+            ('perfume', 'Perfume A–Z',
+             ['perfume__marca', 'perfume__nombre', 'tipo', Length('volumen_ml'), 'volumen_ml']),
+            ('precio', 'Menor precio', ['precio', 'pk']),
+            ('-precio', 'Mayor precio', ['-precio', 'pk']),
+            ('existencia', 'Menor existencia', ['perfume__marca', 'perfume__nombre', 'pk']),
+            ('-existencia', 'Mayor existencia', ['perfume__marca', 'perfume__nombre', 'pk']),
+        ],
+    )
+    presentaciones = list(
+        filtros.aplicar(Presentacion.objects.select_related('perfume', 'inventario'))
+    )
+    unidades = unidades_disponibles(presentaciones)
+    for p in presentaciones:
+        p.unidades = unidades[p.pk]
+
+    niveles = filtros['existencia'].valores
+    if niveles:
+        def nivel(cantidad):
+            return 'sin' if cantidad <= 0 else 'bajo' if cantidad < 5 else 'suficiente'
+
+        presentaciones = [p for p in presentaciones if nivel(p.unidades) in niveles]
+    if filtros.orden == 'existencia':
+        presentaciones.sort(key=lambda p: p.unidades)
+    elif filtros.orden == '-existencia':
+        presentaciones.sort(key=lambda p: -p.unidades)
+
     context = {
-        'presentaciones': presentaciones,
-        'perfumes': Perfume.objects.filter(activo=True),
-        'total_stock': sum(p.stock for p in presentaciones),
+        'presentaciones': filtros.paginar(presentaciones, 50),
+        'filtros': filtros,
+        'total_presentaciones': len(presentaciones),
+        'total_stock': sum(p.unidades for p in presentaciones),
     }
-    
+
     return render(request, 'contabilidad/presentaciones/presentacion_list.html', context)
 
 
@@ -319,7 +455,7 @@ def presentacion_update(request, pk):
 
 
 
-@login_required
+@staff_member_required
 def presentacion_batch_create(request):
     perfumes = Perfume.objects.filter(activo=True).order_by('marca', 'nombre')
     perfume_preseleccionado_id = request.GET.get('perfume_id')
@@ -469,7 +605,7 @@ def presentacion_batch_create(request):
     )
 
 
-@login_required
+@staff_member_required
 def presentacion_get_by_perfume(request):
     perfume_id = request.GET.get('perfume_id')
 
@@ -521,36 +657,54 @@ def _extraer_ml(volumen_str):
     return int(match.group()) if match else None
 
 
-@login_required
+def _filtros_lista_precios(request):
+    perfumes = Perfume.objects.all()
+    return ConjuntoFiltros(
+        request,
+        [
+            Busqueda(campos=['nombre', 'marca', 'inspirado_en'], placeholder='Perfume o marca'),
+            Opciones('genero', 'Género', Perfume.GENERO_CHOICES, campo='genero'),
+            filtro_marca(perfumes),
+            Opciones(
+                'familia_olfativa',
+                'Familia olfativa',
+                opciones_modelo(FamiliaOlfativa.objects.all()),
+                campo='familia_olfativa',
+            ),
+            Opciones(
+                'tipo',
+                'Tiene presentación',
+                Presentacion.TIPO_CHOICES,
+                campo='presentaciones__tipo',
+            ),
+            Opciones(
+                'activo',
+                'Visibilidad',
+                [
+                    ('si', 'En el catálogo', Q(activo=True)),
+                    ('no', 'Ocultos', Q(activo=False)),
+                ],
+            ),
+        ],
+        ordenes=[
+            ('marca', 'Marca A–Z', ['marca', 'nombre', 'pk']),
+            ('nombre', 'Nombre A–Z', ['nombre', 'marca', 'pk']),
+            ('recientes', 'Más nuevos', ['-creado_en', '-pk']),
+        ],
+    )
+
+
+@staff_member_required
 def lista_precios_selector(request):
     """Paso 1: filtrar y seleccionar fragancias"""
-    perfumes = Perfume.objects.all().order_by('marca', 'nombre')
-
-    genero = request.GET.get('genero')
-    if genero:
-        perfumes = perfumes.filter(genero=genero)
-
-    familia_id = request.GET.get('familia_olfativa')
-    if familia_id:
-        perfumes = perfumes.filter(familia_olfativa_id=familia_id)
-
-    marca = request.GET.get('marca')
-    if marca:
-        perfumes = perfumes.filter(marca__icontains=marca)
-
-    nombre = request.GET.get('nombre')
-    if nombre:
-        perfumes = perfumes.filter(nombre__icontains=nombre)
-
-    context = {
-        'perfumes': perfumes,
-        'familias': FamiliaOlfativa.objects.all().order_by('nombre'),
-        'generos': Perfume.GENERO_CHOICES,
-    }
-    return render(request, 'contabilidad/presentaciones/lista_precios.html', context)
+    return render(
+        request,
+        'contabilidad/presentaciones/lista_precios.html',
+        {'filtros': _filtros_lista_precios(request)},
+    )
 
 
-@login_required
+@staff_member_required
 def lista_precios_pdf(request):
     """Paso 2: generar el PDF con las fragancias seleccionadas"""
     if request.method != 'POST':
@@ -600,26 +754,10 @@ def lista_precios_pdf(request):
 
     return response
 
-@login_required
+@staff_member_required
 def lista_precios_perfumes_json(request):
     """Devuelve perfumes filtrados en JSON para actualizar la tabla sin recargar"""
-    perfumes = Perfume.objects.all().order_by('marca', 'nombre')
-
-    genero = request.GET.get('genero')
-    if genero:
-        perfumes = perfumes.filter(genero=genero)
-
-    familia_id = request.GET.get('familia_olfativa')
-    if familia_id:
-        perfumes = perfumes.filter(familia_olfativa_id=familia_id)
-
-    marca = request.GET.get('marca')
-    if marca:
-        perfumes = perfumes.filter(marca__icontains=marca)
-
-    nombre = request.GET.get('nombre')
-    if nombre:
-        perfumes = perfumes.filter(nombre__icontains=nombre)
+    perfumes = _filtros_lista_precios(request).aplicar(Perfume.objects.all())
 
     data = [{
         'id': p.id,
@@ -631,7 +769,7 @@ def lista_precios_perfumes_json(request):
     return JsonResponse({'perfumes': data})
 
 
-@login_required
+@staff_member_required
 def calcular_decants_ajax(request):
     try:
         precio_orig = Decimal(request.GET.get('precio', '0'))
@@ -666,6 +804,10 @@ def _movimiento_tiene_origen(movimiento):
         hasattr(movimiento, "pago_apartado")
         or movimiento.compras_asociadas.exists()
         or hasattr(movimiento, "reembolso_pago_apartado")
+        or hasattr(movimiento, "pago_online")
+        or hasattr(movimiento, "comision_pago_online")
+        or hasattr(movimiento, "reembolso_pago_online")
+        or hasattr(movimiento, "envio_online")
     )
 
 
@@ -696,57 +838,91 @@ def _crear_reversion_movimiento(movimiento):
     return reverso
 
 
-@login_required
+@staff_member_required
 def movimiento_list(request):
     """Lista de movimientos contables con filtros"""
-    movimientos = Movimiento.objects.select_related('concepto').all()
-    
-    # Filtros
-    filtro_form = MovimientoFiltroForm(request.GET)
-    if filtro_form.is_valid():
-        fecha_inicio = filtro_form.cleaned_data.get('fecha_inicio')
-        if fecha_inicio:
-            movimientos = movimientos.filter(fecha__gte=fecha_inicio)
-        
-        fecha_fin = filtro_form.cleaned_data.get('fecha_fin')
-        if fecha_fin:
-            movimientos = movimientos.filter(fecha__lte=fecha_fin)
-        
-        concepto = filtro_form.cleaned_data.get('concepto')
-        if concepto:
-            movimientos = movimientos.filter(concepto=concepto)
-        
-        tipo = filtro_form.cleaned_data.get('tipo')
-        if tipo:
-            movimientos = movimientos.filter(concepto__tipo=tipo)
-        
-        estado = filtro_form.cleaned_data.get('estado')
-        if estado:
-            movimientos = movimientos.filter(estado=estado)
-    
-    # Totales
-    total_ingresos = movimientos.filter(concepto__tipo='ingreso', estado='confirmado').aggregate(Sum('monto'))['monto__sum'] or 0
-    total_egresos = movimientos.filter(concepto__tipo='egreso', estado='confirmado').aggregate(Sum('monto'))['monto__sum'] or 0
-    
+    de_pedido = Q(pago_apartado__isnull=False) | Q(reembolso_pago_apartado__isnull=False)
+    de_tienda = (
+        Q(pago_online__isnull=False)
+        | Q(comision_pago_online__isnull=False)
+        | Q(reembolso_pago_online__isnull=False)
+        | Q(envio_online__isnull=False)
+    )
+    # Subconsulta: un movimiento puede estar ligado a varias compras
+    de_compra = Q(pk__in=Compra.objects.filter(movimiento_contable__isnull=False).values('movimiento_contable'))
+    con_origen = de_pedido | de_tienda | de_compra
+
+    filtros = ConjuntoFiltros(
+        request,
+        [
+            Busqueda(
+                campos=['descripcion', 'concepto__nombre'],
+                exactos=['pk'],
+                placeholder='Descripción, concepto, folio o # de movimiento',
+            ),
+            Opciones('tipo', 'Tipo', Concepto.TIPO_CHOICES, campo='concepto__tipo', rapido=True),
+            Opciones('estado', 'Estado', Movimiento.ESTADO_CHOICES, campo='estado', rapido=True),
+            RangoFechas('fecha', 'Fecha', campo='fecha'),
+            RangoNumero('monto', 'Monto', campo='monto'),
+            Opciones(
+                'concepto', 'Concepto', opciones_modelo(Concepto.objects.all()), campo='concepto'
+            ),
+            Opciones(
+                'origen',
+                'Origen',
+                [
+                    ('pedido', 'Pedidos apartados', de_pedido),
+                    ('tienda', 'Tienda en línea', de_tienda),
+                    ('compra', 'Compras', de_compra),
+                    ('manual', 'Registro manual', ~con_origen),
+                ],
+            ),
+            Opciones(
+                'correccion',
+                'Correcciones',
+                [
+                    ('sin', 'Sin corregir', Q(corregido=False, movimiento_original__isnull=True)),
+                    ('corregido', 'Corregidos', Q(corregido=True)),
+                    ('reemplazo', 'Son corrección de otro', Q(movimiento_original__isnull=False)),
+                ],
+            ),
+        ],
+        ordenes=[
+            ('-fecha', 'Más recientes', ['-fecha', '-created_at', '-pk']),
+            ('fecha', 'Más antiguos', ['fecha', 'created_at', 'pk']),
+            ('-monto', 'Mayor monto', ['-monto', '-pk']),
+            ('monto', 'Menor monto', ['monto', '-pk']),
+            ('concepto', 'Concepto A–Z', ['concepto__nombre', '-fecha', '-pk']),
+        ],
+    )
+    movimientos = filtros.aplicar(Movimiento.objects.select_related('concepto'))
+    confirmado = Q(estado='confirmado')
+    totales = movimientos.order_by().aggregate(
+        cantidad=Count('pk'),
+        ingresos=Sum('monto', filter=confirmado & Q(concepto__tipo='ingreso')),
+        egresos=Sum('monto', filter=confirmado & Q(concepto__tipo='egreso')),
+    )
+    total_ingresos = totales['ingresos'] or 0
+    total_egresos = totales['egresos'] or 0
+    pagina = filtros.paginar(movimientos, 50)
+
     context = {
-        'movimientos': movimientos,
-        'filtro_form': filtro_form,
+        'movimientos': pagina,
+        'filtros': filtros,
+        'total_movimientos': totales['cantidad'],
         'total_ingresos': total_ingresos,
         'total_egresos': total_egresos,
         'balance': total_ingresos - total_egresos,
-        "movimientos_con_origen": set(
-            Movimiento.objects.filter(
-                Q(pago_apartado__isnull=False)
-                | Q(compras_asociadas__isnull=False)
-                | Q(reembolso_pago_apartado__isnull=False)
-            ).values_list("pk", flat=True)
+        'movimientos_con_origen': set(
+            Movimiento.objects.filter(con_origen, pk__in=[m.pk for m in pagina])
+            .values_list('pk', flat=True)
         ),
     }
-    
+
     return render(request, 'contabilidad/movimientos/movimiento_list.html', context)
 
 
-@login_required
+@staff_member_required
 def movimiento_create(request):
     """Crear un nuevo movimiento contable"""
     if request.method == 'POST':
@@ -761,7 +937,7 @@ def movimiento_create(request):
     return render(request, 'contabilidad/movimientos/movimiento_form.html', {'form': form, 'action': 'crear'})
 
 
-@login_required
+@staff_member_required
 def movimiento_update(request, pk):
     """Actualizar un movimiento contable"""
     movimiento = get_object_or_404(
@@ -819,7 +995,7 @@ def movimiento_update(request, pk):
     })
 
 
-@login_required
+@staff_member_required
 def movimiento_delete(request, pk):
     """Cancelar pendientes o compensar movimientos confirmados sin borrarlos."""
     movimiento = get_object_or_404(Movimiento, pk=pk)
@@ -860,7 +1036,7 @@ def movimiento_delete(request, pk):
 # VISTAS DE CONFIGURACIÓN
 # ============================================================
 
-@login_required
+@staff_member_required
 def configuracion_edit(request):
     """Editar configuración de decants"""
     config = ConfiguracionDecant.get_config()
@@ -878,7 +1054,7 @@ def configuracion_edit(request):
 
 
 
-@login_required
+@staff_member_required
 def reportes(request):
     """Generación de reportes"""
     hoy = timezone.now().date()
@@ -1031,46 +1207,89 @@ def generar_reporte(request, params):
     return render(request, template, context)
 
 
+CANTIDAD = DecimalField(max_digits=12, decimal_places=2)
+
+
+def _inventario_con_disponible():
+    """Artículos con `apartado` y `libre` calculados en una sola consulta."""
+    reservado = Subquery(
+        ReservaInventario.objects.filter(
+            inventario=OuterRef("pk"), estado="activa", expira_en__gt=timezone.now()
+        )
+        .order_by()
+        .values("inventario")
+        .annotate(t=Sum("cantidad"))
+        .values("t"),
+        output_field=CANTIDAD,
+    )
+    return (
+        Inventario.objects.select_related("perfume")
+        .annotate(
+            apartado=Coalesce(reservado, Value(Decimal("0"), output_field=CANTIDAD), output_field=CANTIDAD)
+        )
+        .annotate(libre=Cast(F("cantidad") - F("apartado"), CANTIDAD))
+    )
+
+
 @staff_member_required
 def inventario_list(request):
-    qs = Inventario.objects.select_related("perfume")
-    q = request.GET.get("q", "").strip()
-    categoria = request.GET.get("categoria", "")
-    solo_bajo = request.GET.get("bajo") == "1"
-    inactivos = request.GET.get("inactivos") == "1"
-
-    if not inactivos:
-        qs = qs.filter(activo=True)
-    if q:
-        qs = qs.filter(
-            Q(nombre__icontains=q)
-            | Q(perfume__nombre__icontains=q)
-            | Q(perfume__marca__icontains=q)
+    bajo = Q(stock_minimo__gt=0, libre__lte=F("stock_minimo"))
+    perfumes = Perfume.objects.filter(inventarios__isnull=False).distinct()
+    filtros = ConjuntoFiltros(
+        request,
+        [
+            Busqueda(
+                campos=["nombre", "descripcion", "perfume__nombre", "perfume__marca"],
+                placeholder="Artículo, perfume o marca",
+            ),
+            Opciones(
+                "categoria", "Categoría", Inventario.CATEGORIA_CHOICES, campo="categoria", rapido=True
+            ),
+            Opciones(
+                "existencia",
+                "Existencia",
+                [
+                    ("bajo", "Stock bajo", bajo),
+                    ("agotado", "Agotado", Q(libre__lte=0)),
+                    ("disponible", "Con disponible", Q(libre__gt=0)),
+                    ("apartado", "Con unidades apartadas", Q(apartado__gt=0)),
+                    ("sin_minimo", "Sin mínimo definido", Q(stock_minimo=0)),
+                ],
+            ),
+            RangoNumero("cantidad", "Disponible", campo="libre", prefijo=""),
+            Opciones("unidad", "Unidad", Inventario.UNIDAD_CHOICES, campo="unidad"),
+            filtro_marca(perfumes, campo="perfume__marca"),
+            Opciones(
+                "activo",
+                "Estado",
+                [("si", "Activos", Q(activo=True)), ("no", "Inactivos", Q(activo=False))],
+                inicial=("si",),
+            ),
+        ],
+        ordenes=[
+            ("nombre", "Nombre A–Z", ["nombre"]),
+            ("libre", "Menor disponible", ["libre", "nombre"]),
+            ("-libre", "Mayor disponible", ["-libre", "nombre"]),
+            ("categoria", "Categoría", ["categoria", "nombre"]),
+            ("recientes", "Últimos modificados", ["-updated_at", "nombre"]),
+        ],
+    )
+    articulos = filtros.aplicar(
+        _inventario_con_disponible().annotate(
+            es_bajo=Case(When(bajo, then=Value(True)), default=Value(False))
         )
-    if categoria:
-        qs = qs.filter(categoria=categoria)
-
-    filas = []
-    for inv in qs:
-        reservado = inv.reservado()
-        disponible = inv.cantidad - reservado
-        bajo = inv.stock_minimo > 0 and disponible <= inv.stock_minimo
-        if solo_bajo and not bajo:
-            continue
-        filas.append(
-            {"inv": inv, "reservado": reservado, "disponible": disponible, "bajo": bajo}
-        )
-
+    )
     return render(
         request,
         "contabilidad/inventario/lista.html",
         {
-            "filas": filas,
-            "q": q,
-            "categoria": categoria,
-            "solo_bajo": solo_bajo,
-            "inactivos": inactivos,
-            "categorias": Inventario.CATEGORIA_CHOICES,
+            "articulos": filtros.paginar(articulos, 50),
+            "filtros": filtros,
+            "resumen": articulos.order_by().aggregate(
+                cantidad=Count("pk"),
+                bajos=Count("pk", filter=Q(es_bajo=True)),
+                agotados=Count("pk", filter=Q(libre__lte=0)),
+            ),
         },
     )
 
@@ -1243,28 +1462,71 @@ def inventario_ajuste(request, pk=None):
 
 @staff_member_required
 def inventario_historial(request):
-    qs = MovimientoInventario.objects.select_related("inventario")
-    inv_id = request.GET.get("inventario", "")
-    motivo = request.GET.get("motivo", "")
-    if inv_id.isdigit():
-        qs = qs.filter(inventario_id=inv_id)
-    if motivo:
-        qs = qs.filter(motivo=motivo)
-    page = Paginator(qs, 50).get_page(request.GET.get("page"))
+    en_uso = MovimientoInventario.objects.order_by()
+    motivos = en_uso.values_list("motivo", flat=True).distinct()
+    referencias = {"compra": "Compra", "pedido": "Pedido apartado", "pedido_online": "Pedido web"}
+    filtros = ConjuntoFiltros(
+        request,
+        [
+            Busqueda(
+                campos=[
+                    "inventario__nombre",
+                    "inventario__perfume__nombre",
+                    "inventario__perfume__marca",
+                    "motivo",
+                    "nota",
+                ],
+                exactos=["pk", "referencia_id"],
+                placeholder="Artículo, motivo, nota o # de referencia",
+            ),
+            Opciones(
+                "sentido",
+                "Entradas y salidas",
+                [
+                    ("entrada", "Suman", Q(cantidad__gt=0)),
+                    ("salida", "Restan", Q(cantidad__lt=0)),
+                ],
+                rapido=True,
+            ),
+            Opciones("tipo", "Tipo", MovimientoInventario.TIPO_CHOICES, campo="tipo"),
+            RangoFechas("fecha", "Fecha", campo="creado_en__date"),
+            Opciones(
+                "motivo",
+                "Motivo",
+                [(v, v.replace("_", " ").capitalize()) for v, _ in opciones_texto(motivos)],
+                campo="motivo",
+            ),
+            Opciones(
+                "referencia",
+                "Origen",
+                [(v, n, Q(referencia_tipo=v)) for v, n in referencias.items()]
+                + [("manual", "Sin referencia", Q(referencia_tipo=""))],
+            ),
+            Opciones(
+                "categoria",
+                "Categoría",
+                Inventario.CATEGORIA_CHOICES,
+                campo="inventario__categoria",
+            ),
+            Opciones(
+                "inventario",
+                "Artículo",
+                opciones_modelo(Inventario.objects.all()),
+                campo="inventario",
+            ),
+            Interruptor("corregidos", "Solo corregidos", Q(corregido=True)),
+        ],
+        ordenes=[
+            ("recientes", "Más recientes", ["-creado_en", "-id"]),
+            ("antiguos", "Más antiguos", ["creado_en", "id"]),
+            ("articulo", "Artículo A–Z", ["inventario__nombre", "-creado_en", "-id"]),
+        ],
+    )
+    movimientos = filtros.aplicar(MovimientoInventario.objects.select_related("inventario"))
     return render(
         request,
         "contabilidad/inventario/historial.html",
-        {
-            "page": page,
-            "inventarios": Inventario.objects.order_by("nombre"),
-            "inv_id": inv_id,
-            "motivo": motivo,
-            "motivos": (
-                MovimientoInventario.objects.order_by()
-                .values_list("motivo", flat=True)
-                .distinct()
-            ),
-        },
+        {"page": filtros.paginar(movimientos, 50), "filtros": filtros},
     )
 
 

@@ -30,6 +30,8 @@ urlpatterns = [
         name="cancelar_pedido",
     ),
     path("apartados/<int:pk>/estado/", views.cambiar_estado, name="cambiar_estado"),
+    path("apartados/<int:pk>/surtir/", views.surtir_pedido, name="surtir_pedido"),
+    path("reportes/por-surtir/", views.por_surtir, name="por_surtir"),
     path(
         "apartados/pago/<int:pk>/eliminar/", views.eliminar_pago, name="eliminar_pago"
     ),

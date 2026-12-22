@@ -1,0 +1,72 @@
+{% extends 'tienda/base_tienda.html' %}
+{% block title %}Carrito — Arabes en Reynosa{% endblock %}
+
+{% block tienda %}
+<h1>Tu carrito</h1>
+
+{% if not lineas %}
+<div class="t-vacio">
+    <p class="t-muted">Tu carrito está vacío.</p>
+    <a class="t-btn" href="{% url 'catalogo' %}">Ver catálogo</a>
+</div>
+{% else %}
+<div class="t-layout">
+    <section>
+        {% if faltante_envio_gratis %}
+        <div class="t-aviso t-aviso--info">Te faltan <strong>${{ faltante_envio_gratis|floatformat:2 }}</strong> para el envío gratis.</div>
+        {% endif %}
+        <ul class="t-lineas">
+            {% for l in lineas %}
+            <li class="t-linea">
+                {% if l.presentacion.perfume.imagen_portada %}
+                <img src="{{ l.presentacion.perfume.imagen_portada.url }}" alt="{{ l.presentacion.perfume.nombre }}" loading="lazy">
+                {% else %}
+                <div class="t-sin-foto" aria-hidden="true"></div>
+                {% endif %}
+                <div>
+                    <p class="t-linea-nombre">
+                        <a href="{% url 'detalle_perfume' l.presentacion.perfume.pk %}">{{ l.presentacion.perfume.nombre }}</a>
+                    </p>
+                    <div class="t-linea-meta">{{ l.presentacion.perfume.marca }} · {{ l.presentacion.get_tipo_display }} {{ l.presentacion.volumen_ml }} ml · ${{ l.precio|floatformat:2 }} c/u</div>
+                    <form class="t-cantidad" method="post" action="{% url 'tienda:carrito_actualizar' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="presentacion_id" value="{{ l.presentacion.pk }}">
+                        <label class="t-muted" for="cant-{{ l.presentacion.pk }}">Cant.</label>
+                        <input id="cant-{{ l.presentacion.pk }}" type="number" name="cantidad" min="0" max="{{ l.stock }}" value="{{ l.cantidad }}">
+                        <button class="t-link-btn" type="submit">Actualizar</button>
+                    </form>
+                    <form method="post" action="{% url 'tienda:carrito_quitar' %}" style="display:inline">
+                        {% csrf_token %}
+                        <input type="hidden" name="presentacion_id" value="{{ l.presentacion.pk }}">
+                        <button class="t-link-btn" type="submit">Quitar</button>
+                    </form>
+                    {% if l.sin_stock_suficiente %}
+                    <div class="t-error-linea">Solo quedan {{ l.stock }} disponibles.</div>
+                    {% endif %}
+                </div>
+                <div class="t-linea-precio t-num">${{ l.subtotal|floatformat:2 }}</div>
+            </li>
+            {% endfor %}
+        </ul>
+        <p><a class="t-muted" href="{% url 'catalogo' %}">← Seguir comprando</a></p>
+    </section>
+
+    <aside class="t-card t-resumen" aria-label="Resumen del pedido">
+        <h3>Resumen</h3>
+        <div class="t-resumen-fila t-resumen-total">
+            <span>Subtotal</span>
+            <span class="t-num">${{ subtotal|floatformat:2 }}</span>
+        </div>
+        <p class="t-muted">El envío se calcula con tu dirección en el siguiente paso.</p>
+        {% if not tienda_abierta %}
+        <div class="t-aviso t-aviso--warning">La tienda en línea está cerrada temporalmente.</div>
+        {% elif hay_problemas %}
+        <div class="t-aviso t-aviso--error">Ajusta las cantidades marcadas para continuar.</div>
+        {% else %}
+        <a class="t-btn t-btn--bloque" href="{% url 'tienda:checkout' %}">Continuar al pago</a>
+        {% endif %}
+        <p class="t-muted" style="margin-top:1rem">Pago seguro con Mercado Pago: tarjeta, OXXO o transferencia SPEI.</p>
+    </aside>
+</div>
+{% endif %}
+{% endblock %}

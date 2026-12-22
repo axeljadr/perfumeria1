@@ -1,0 +1,60 @@
+{% extends 'tienda/base_tienda.html' %}
+{% block title %}Pedido {{ pedido.folio }} — Arabes en Reynosa{% endblock %}
+
+{% block tienda %}
+<p class="t-muted">Pedido {{ pedido.folio }} · {{ pedido.creado_en|date:"d M Y, H:i" }}</p>
+<h1>Hola, {{ pedido.nombre }}</h1>
+<span class="t-badge t-badge--{{ pedido.estado }}">{{ pedido.get_estado_display }}</span>
+
+{% with e=pedido.estado %}
+<ol class="t-timeline" aria-label="Progreso del pedido">
+    <li class="{% if pedido.esta_pagado %}hecho{% endif %}">Pagado</li>
+    <li class="{% if e == 'preparando' or e == 'enviado' or e == 'entregado' %}hecho{% endif %}">Preparando</li>
+    <li class="{% if e == 'enviado' or e == 'entregado' %}hecho{% endif %}">{% if pedido.metodo_envio == 'local' %}En camino{% else %}Enviado{% endif %}</li>
+    <li class="{% if e == 'entregado' %}hecho{% endif %}">Entregado</li>
+</ol>
+
+{% if e == "pendiente_pago" %}
+<div class="t-aviso t-aviso--warning">Estamos esperando la confirmación de tu pago. Si pagaste en OXXO o SPEI puede tardar un poco.</div>
+{% elif e == "sin_stock" %}
+<div class="t-aviso t-aviso--warning">Recibimos tu pago, pero uno de los productos se agotó justo antes. Te contactaremos para ofrecerte opciones o reembolsarte.</div>
+{% elif e == "expirado" or e == "cancelado" %}
+<div class="t-aviso t-aviso--error">Este pedido no se pagó a tiempo y se canceló. No se hizo ningún cargo.</div>
+{% elif e == "reembolsado" %}
+<div class="t-aviso t-aviso--info">Este pedido fue reembolsado. El dinero puede tardar unos días en verse en tu cuenta según tu banco.</div>
+{% endif %}
+{% endwith %}
+
+<div class="t-layout">
+    <section class="t-card">
+        <h3>Productos</h3>
+        <div class="t-tabla-scroll">
+            <table class="t-tabla">
+                <tbody>
+                    {% for item in pedido.items.all %}
+                    <tr>
+                        <td>{{ item.descripcion }}</td>
+                        <td class="derecha t-num">{{ item.cantidad }} × ${{ item.precio_unitario|floatformat:2 }}</td>
+                        <td class="derecha t-num">${{ item.subtotal|floatformat:2 }}</td>
+                    </tr>
+                    {% endfor %}
+                    <tr><td colspan="2">Envío ({{ pedido.get_metodo_envio_display }})</td><td class="derecha t-num">{% if pedido.costo_envio %}${{ pedido.costo_envio|floatformat:2 }}{% else %}Gratis{% endif %}</td></tr>
+                    <tr><th colspan="2">Total</th><th class="derecha t-num">${{ pedido.total|floatformat:2 }}</th></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <aside class="t-card t-resumen">
+        <h3>Entrega</h3>
+        <p>{{ pedido.direccion_completa }}</p>
+        {% if pedido.referencias %}<p class="t-muted">{{ pedido.referencias }}</p>{% endif %}
+        {% if envio and envio.guia %}
+        <h3 style="margin-top:1.5rem">Rastreo</h3>
+        <p>{% if envio.paqueteria %}{{ envio.paqueteria|upper }} · {% endif %}Guía <strong>{{ envio.guia }}</strong></p>
+        {% if envio.url_rastreo %}<a class="t-btn t-btn--bloque" href="{{ envio.url_rastreo }}" target="_blank" rel="noopener">Rastrear envío</a>{% endif %}
+        {% endif %}
+        <p class="t-muted" style="margin-top:1.5rem">¿Dudas? Responde al correo de confirmación con tu folio <strong>{{ pedido.folio }}</strong>.</p>
+    </aside>
+</div>
+{% endblock %}

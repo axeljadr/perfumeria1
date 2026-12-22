@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="es">
+<body style="margin:0;padding:0;background:#f7f5f0;font-family:Arial,Helvetica,sans-serif;color:#1a1a1a">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f7f5f0;padding:24px 12px">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:10px;overflow:hidden">
+    <tr><td style="background:#1a1a2e;color:#c9a84c;padding:20px 24px;font-family:Georgia,serif;font-size:20px;letter-spacing:1px">Arabes en Reynosa</td></tr>
+    <tr><td style="padding:24px;font-size:15px;line-height:1.6">
+        {% block cuerpo %}{% endblock %}
+    </td></tr>
+    {% if pedido %}
+    <tr><td style="padding:0 24px 24px">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;border-top:1px solid #e6e3dc">
+            {% for item in pedido.items.all %}
+            <tr><td style="padding:8px 0;border-bottom:1px solid #e6e3dc">{{ item.cantidad }} × {{ item.descripcion }}</td><td align="right" style="padding:8px 0;border-bottom:1px solid #e6e3dc">${{ item.subtotal|floatformat:2 }}</td></tr>
+            {% endfor %}
+            <tr><td style="padding:8px 0">Envío ({{ pedido.get_metodo_envio_display }})</td><td align="right">${{ pedido.costo_envio|floatformat:2 }}</td></tr>
+            <tr><td style="padding:8px 0;font-weight:bold">Total</td><td align="right" style="font-weight:bold">${{ pedido.total|floatformat:2 }}</td></tr>
+        </table>
+        <p style="margin:24px 0 0"><a href="{{ site_url }}{{ pedido.get_absolute_url }}" style="display:inline-block;background:#0a0a0a;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-size:13px;letter-spacing:1px;text-transform:uppercase">Ver mi pedido</a></p>
+    </td></tr>
+    {% endif %}
+    <tr><td style="padding:16px 24px;background:#f7f5f0;color:#6b6b6b;font-size:12px">Folio {{ pedido.folio }} · Responde a este correo si tienes dudas.</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

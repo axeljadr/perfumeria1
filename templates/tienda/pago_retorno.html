@@ -1,0 +1,28 @@
+{% extends 'tienda/base_tienda.html' %}
+{% block title %}Estado de tu pago — Arabes en Reynosa{% endblock %}
+
+{% block tienda %}
+<div class="t-vacio" style="max-width:620px;margin:0 auto">
+    {% if resultado == "exito" %}
+        <h1>¡Gracias por tu compra!</h1>
+        <p>Mercado Pago está confirmando tu pago. En cuanto se acredite te enviaremos un correo{% if pedido %} a <strong>{{ pedido.email }}</strong>{% endif %}.</p>
+    {% elif resultado == "pendiente" %}
+        <h1>Tu pago está pendiente</h1>
+        <p>Si pagaste en OXXO o por SPEI, puede tardar en acreditarse. Te avisaremos por correo cuando se confirme.</p>
+    {% else %}
+        <h1>El pago no se completó</h1>
+        <p>No se realizó ningún cargo. Puedes intentarlo otra vez con otro método.</p>
+    {% endif %}
+
+    {% if pedido %}
+    <p class="t-muted">Pedido <strong>{{ pedido.folio }}</strong></p>
+    <p style="margin-top:1.5rem">
+        <a class="t-btn" href="{{ pedido.get_absolute_url }}">Ver mi pedido</a>
+        {% if resultado == "fallo" %}<a class="t-btn t-btn--claro" href="{% url 'tienda:checkout_envio' %}">Reintentar pago</a>{% endif %}
+    </p>
+    <p class="t-muted">Guarda este enlace para consultar tu pedido cuando quieras.</p>
+    {% else %}
+    <p style="margin-top:1.5rem"><a class="t-btn" href="{% url 'catalogo' %}">Volver al catálogo</a></p>
+    {% endif %}
+</div>
+{% endblock %}

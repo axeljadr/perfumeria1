@@ -1,0 +1,102 @@
+{% comment %}
+Barra de filtros común. Requiere `filtros` (perfumeria.filtros.ConjuntoFiltros)
+y cargar css/filtros.css y js/filtros.js.
+{% endcomment %}
+<form class="fl" method="get" action="{{ filtros.accion }}" role="search" data-filtros>
+    <div class="fl-barra">
+        {% with b=filtros.busqueda %}{% if b %}
+        <div class="fl-buscador pf-buscador">
+            <svg class="fl-lupa" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="search" name="{{ b.clave }}" value="{{ b.valor }}" class="fl-entrada pf-input" maxlength="120"
+                   placeholder="{{ b.placeholder }}" aria-label="{{ b.placeholder }}" autocomplete="off" enterkeyhint="search">
+            <div class="pf-dropdown"></div>
+        </div>
+        {% endif %}{% endwith %}
+        <button type="button" class="fl-boton" data-fl-alternar aria-expanded="false" aria-controls="fl-panel">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>
+            Filtros<span class="fl-contador" data-fl-contador {% if not filtros.total_activos %}hidden{% endif %}>{{ filtros.total_activos }}</span>
+        </button>
+        {% if filtros.ordenes %}
+        <select name="{{ filtros.clave_orden }}" class="fl-orden" aria-label="Ordenar por" data-fl-orden data-omitir="{{ filtros.ordenes.0.0 }}">
+            {% for clave, etiqueta in filtros.ordenes %}
+            <option value="{{ clave }}" {% if filtros.orden == clave %}selected{% endif %}>{{ etiqueta }}</option>
+            {% endfor %}
+        </select>
+        {% endif %}
+    </div>
+
+    {% if filtros.rapidos %}
+    <nav class="fl-rapidos" aria-label="Filtros rápidos">
+        {% for r in filtros.rapidos %}
+        <a class="fl-rapido {% if r.activo %}activo{% endif %}" href="{{ r.url }}" {% if r.activo %}aria-current="true"{% endif %}>{{ r.texto }}</a>
+        {% endfor %}
+    </nav>
+    {% endif %}
+
+    <div class="fl-panel" id="fl-panel" data-fl-panel>
+        <div class="fl-grupos">
+            {% for f in filtros.en_panel %}
+            <details class="fl-grupo" open data-fl-grupo {% if f.activo %}data-activo{% endif %}>
+                <summary>{{ f.etiqueta }}</summary>
+                {% if f.tipo == 'opciones' %}
+                    {% if f.con_inicial %}<input type="hidden" name="{{ f.clave }}" value="" data-conservar>{% endif %}
+                    {% if f.con_buscador %}
+                    <input type="search" class="fl-entrada fl-entrada--chica" placeholder="Buscar en {{ f.etiqueta|lower }}" aria-label="Buscar en {{ f.etiqueta|lower }}" data-fl-buscar-opcion autocomplete="off">
+                    {% endif %}
+                    <div class="fl-opciones" role="group" aria-label="{{ f.etiqueta }}">
+                        {% for valor, etiqueta, elegido in f.items %}
+                        <label class="fl-opcion"><input type="checkbox" name="{{ f.clave }}" value="{{ valor }}" {% if elegido %}checked{% endif %}><span>{{ etiqueta }}</span></label>
+                        {% empty %}
+                        <p class="fl-nada">Sin opciones todavía</p>
+                        {% endfor %}
+                    </div>
+                    {% if f.permite_todas %}
+                    <label class="fl-opcion fl-modo"><input type="checkbox" name="{{ f.clave_modo }}" value="todas" data-fl-modo {% if f.todas %}checked{% endif %}><span>Debe tener todas las marcadas</span></label>
+                    {% endif %}
+                {% elif f.tipo == 'fechas' %}
+                    <div class="fl-rango">
+                        <label>Desde<input type="date" name="{{ f.clave_min }}" value="{{ f.minimo_iso }}" class="fl-entrada fl-entrada--chica" data-fl-desde {% if f.con_inicial %}data-conservar{% endif %}></label>
+                        <label>Hasta<input type="date" name="{{ f.clave_max }}" value="{{ f.maximo_iso }}" class="fl-entrada fl-entrada--chica" data-fl-hasta {% if f.con_inicial %}data-conservar{% endif %}></label>
+                    </div>
+                    <div class="fl-periodos" data-fl-periodos hidden>
+                        <button type="button" data-periodo="hoy">Hoy</button>
+                        <button type="button" data-periodo="7">7 días</button>
+                        <button type="button" data-periodo="30">30 días</button>
+                        <button type="button" data-periodo="mes">Este mes</button>
+                        <button type="button" data-periodo="mes-pasado">Mes pasado</button>
+                        <button type="button" data-periodo="anio">Este año</button>
+                    </div>
+                {% elif f.tipo == 'numeros' %}
+                    <div class="fl-rango">
+                        <label>Mínimo<input type="number" step="any" inputmode="decimal" name="{{ f.clave_min }}" value="{{ f.minimo_texto }}" class="fl-entrada fl-entrada--chica" placeholder="{{ f.prefijo }}"></label>
+                        <label>Máximo<input type="number" step="any" inputmode="decimal" name="{{ f.clave_max }}" value="{{ f.maximo_texto }}" class="fl-entrada fl-entrada--chica" placeholder="{{ f.prefijo }}"></label>
+                    </div>
+                {% endif %}
+            </details>
+            {% endfor %}
+            {% if filtros.interruptores %}
+            <details class="fl-grupo" open data-fl-grupo>
+                <summary>Más opciones</summary>
+                <div class="fl-opciones">
+                    {% for f in filtros.interruptores %}
+                    <label class="fl-opcion"><input type="checkbox" name="{{ f.clave }}" value="1" {% if f.valor %}checked{% endif %}><span>{{ f.etiqueta }}</span></label>
+                    {% endfor %}
+                </div>
+            </details>
+            {% endif %}
+        </div>
+        <div class="fl-pie">
+            <a href="{{ filtros.accion }}" class="fl-limpiar">Limpiar todo</a>
+            <button type="submit" class="fl-aplicar">Ver resultados</button>
+        </div>
+    </div>
+
+    {% if filtros.fichas %}
+    <div class="fl-fichas" aria-label="Filtros activos">
+        {% for ficha in filtros.fichas %}
+        <a class="fl-ficha" href="{{ ficha.url }}"><span class="fl-oculto">Quitar filtro </span>{{ ficha.texto }}<span aria-hidden="true">×</span></a>
+        {% endfor %}
+        <a class="fl-limpiar" href="{{ filtros.accion }}">Limpiar todo</a>
+    </div>
+    {% endif %}
+</form>

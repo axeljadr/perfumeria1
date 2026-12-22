@@ -3,8 +3,23 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.http import JsonResponse
 from django.contrib import messages
 from django.db import transaction
+from django.db.models.functions import Coalesce, Length
+from datetime import date, timedelta
+from django.db.models import (
+    Case,
+    Count,
+    DecimalField,
+    Exists,
+    F,
+    OuterRef,
+    Q,
+    Subquery,
+    Sum,
+    Value,
+    When,
+)
 from decimal import Decimal
-from catalogo.models import Presentacion
+from catalogo.models import FamiliaOlfativa, Perfume, Presentacion
 from .models import PedidoApartado, PedidoApartadoItem, PagoApartado
 from .forms import PedidoApartadoForm, PedidoApartadoItemFormSet, PagoApartadoForm
 from django.contrib.auth.decorators import login_required
@@ -15,10 +30,25 @@ from .servicios import (
     descontar_pedido,
     devolver_pedido,
     revertir_movimiento_pago,
+    surtir_pendientes,
 )
 from contabilidad.servicios_inventario import (
     ArticuloInventarioAmbiguo,
     SinExistencia,
+    unidades_disponibles,
+)
+from perfumeria.filtros import (
+    Busqueda,
+    ConjuntoFiltros,
+    Interruptor,
+    Opciones,
+    RangoFechas,
+    RangoNumero,
+    buscar,
+    filtro_marca,
+    opciones_modelo,
+    opciones_perfume,
+    opciones_volumen,
 )
 from django_ratelimit.decorators import ratelimit
 
@@ -30,20 +60,138 @@ def obtener_ip_cliente(group, request):
 
     return request.META.get('REMOTE_ADDR', '')
 
+DINERO = DecimalField(max_digits=12, decimal_places=2)
 
-@ratelimit(key=obtener_ip_cliente, rate='40/m', block=True)
-def lista_pedidos(request):
-    estado = request.GET.get('estado')
-    pedidos = (
-        PedidoApartado.objects
-        .prefetch_related('items', 'items__presentacion', 'items__presentacion__perfume', 'pagos')
+
+def _suma(qs, expresion):
+    """Subconsulta que suma por pedido sin multiplicar filas entre relaciones."""
+    return Coalesce(
+        Subquery(
+            qs.filter(pedido=OuterRef("pk"), anulado=False)
+            .order_by()
+            .values("pedido")
+            .annotate(t=Sum(expresion, output_field=DINERO))
+            .values("t"),
+            output_field=DINERO,
+        ),
+        Value(Decimal("0"), output_field=DINERO),
     )
-    if estado:
-        pedidos = pedidos.filter(estado=estado)
+
+
+def _pedidos_con_totales():
+    """Pedidos con total, pagado, saldo y pendiente de surtir calculados en la base."""
+    return (
+        PedidoApartado.objects.annotate(
+            total_calc=_suma(PedidoApartadoItem.objects.all(), F("precio_unitario") * F("cantidad")),
+            pagado_calc=_suma(PagoApartado.objects.all(), F("monto")),
+            falta_surtir=Exists(
+                PedidoApartadoItem.objects.filter(pedido=OuterRef("pk"), anulado=False, surtido=False)
+            ),
+        )
+        .annotate(
+            saldo_calc=Case(
+                When(estado="cancelado", then=Value(Decimal("0"), output_field=DINERO)),
+                default=F("total_calc") - F("pagado_calc"),
+                output_field=DINERO,
+            )
+        )
+    )
+
+
+@staff_member_required
+def lista_pedidos(request):
+    con_ventas = Perfume.objects.filter(presentaciones__apartado_items__isnull=False).distinct()
+    vigente = ~Q(estado="cancelado")
+    filtros = ConjuntoFiltros(
+        request,
+        [
+            Busqueda(
+                campos=[
+                    "folio",
+                    "cliente_nombre",
+                    "cliente_telefono",
+                    "cliente_ref",
+                    "notas",
+                    "items__presentacion__perfume__nombre",
+                    "items__presentacion__perfume__marca",
+                ],
+                placeholder="Folio, cliente, teléfono o perfume",
+            ),
+            Opciones("estado", "Estado", PedidoApartado.ESTADO_CHOICES, campo="estado", rapido=True),
+            Opciones(
+                "pago",
+                "Pago",
+                [
+                    ("sin_pagos", "Sin pagos", vigente & Q(pagado_calc__lte=0)),
+                    (
+                        "parcial",
+                        "Con anticipo",
+                        vigente & Q(pagado_calc__gt=0, pagado_calc__lt=F("total_calc")),
+                    ),
+                    (
+                        "pagado",
+                        "Pagado completo",
+                        vigente & Q(pagado_calc__gt=0, pagado_calc__gte=F("total_calc")),
+                    ),
+                ],
+            ),
+            Opciones(
+                "surtido",
+                "Surtido",
+                [
+                    ("pendiente", "Con productos por surtir", vigente & Q(falta_surtir=True)),
+                    ("completo", "Todo surtido", Q(falta_surtir=False)),
+                ],
+            ),
+            RangoFechas("fecha", "Fecha del pedido", campo="fecha_creacion__date"),
+            RangoNumero("total", "Total", campo="total_calc"),
+            RangoNumero("saldo", "Saldo", campo="saldo_calc"),
+            Opciones("metodo", "Método de pago", PagoApartado.METODO_CHOICES, campo="pagos__metodo"),
+            Opciones(
+                "tipo",
+                "Presentación",
+                Presentacion.TIPO_CHOICES,
+                campo="items__presentacion__tipo",
+            ),
+            Opciones(
+                "perfume",
+                "Perfume",
+                opciones_perfume(con_ventas),
+                campo="items__presentacion__perfume",
+            ),
+            Interruptor("insumos", "Con insumos", Q(con_insumos=True)),
+        ],
+        ordenes=[
+            ("recientes", "Más recientes", ["-fecha_creacion", "-pk"]),
+            ("antiguos", "Más antiguos", ["fecha_creacion", "pk"]),
+            ("-saldo", "Mayor saldo", ["-saldo_calc", "-pk"]),
+            ("-total", "Mayor total", ["-total_calc", "-pk"]),
+            ("total", "Menor total", ["total_calc", "-pk"]),
+            ("cliente", "Cliente A–Z", ["cliente_nombre", "-pk"]),
+        ],
+    )
+    pedidos = filtros.aplicar(_pedidos_con_totales())
+    resumen = pedidos.order_by().aggregate(
+        cantidad=Count("pk"),
+        total=Sum("total_calc", filter=vigente),
+        pagado=Sum("pagado_calc", filter=vigente),
+        saldo=Sum("saldo_calc"),
+    )
     return render(request, 'apartados/lista.html', {
-        'pedidos': pedidos,
-        'estado_actual': estado,
+        'pedidos': filtros.paginar(pedidos, 30),
+        'filtros': filtros,
+        'resumen': resumen,
     })
+
+
+def _avisar_por_surtir(request, por_surtir):
+    if por_surtir:
+        nombres = ", ".join(str(item.presentacion) for item in por_surtir)
+        messages.warning(
+            request,
+            f"{len(por_surtir)} producto(s) sin existencia quedaron por surtir: {nombres}. "
+            "Aparecerán en la lista de compras.",
+        )
 
 
 @staff_member_required
@@ -54,7 +202,7 @@ def crear_pedido(request):
         formset = PedidoApartadoItemFormSet(request.POST, prefix="items")
         if form.is_valid() and formset.is_valid():
             try:
-                # El savepoint revierte el pedido completo si falta existencia
+                # El savepoint revierte el pedido completo si algo falla
                 with transaction.atomic():
                     pedido = form.save()
                     formset.instance = pedido
@@ -66,8 +214,9 @@ def crear_pedido(request):
                         item.save()
                     for deleted in formset.deleted_objects:
                         deleted.delete()
-                    descontar_pedido(pedido)
-            except (SinExistencia, ArticuloInventarioAmbiguo) as e:
+                    # Lo que no tenga existencia queda "por surtir"
+                    por_surtir = descontar_pedido(pedido)
+            except ArticuloInventarioAmbiguo as e:
                 form.add_error(None, str(e))
             else:
                 if not pedido.codigo_qr:
@@ -76,6 +225,7 @@ def crear_pedido(request):
                 messages.success(
                     request, f"Pedido {pedido.folio} creado correctamente."
                 )
+                _avisar_por_surtir(request, por_surtir)
                 return redirect("apartados:detalle", pk=pedido.pk)
     else:
         form = PedidoApartadoForm()
@@ -140,20 +290,25 @@ def editar_pedido(request, pk):
                         pedido.inventario_descontado = False
 
                     pedido = form.save()
+                    por_surtir = []
                     if actualizo_items:
                         items = formset.save(commit=False)
                         for item in items:
                             item.pedido = pedido
+                            # devolver_pedido() reinició las líneas; la copia
+                            # en memoria aún puede decir surtido=True.
+                            item.surtido = False
                             item.save()
                         for eliminado in formset.deleted_objects:
                             eliminado.anulado = True
                             eliminado.save(update_fields=["anulado"])
-                        descontar_pedido(pedido)
+                        por_surtir = descontar_pedido(pedido)
                     pedido.actualizar_estado_pago()
-            except (SinExistencia, ArticuloInventarioAmbiguo) as error:
+            except ArticuloInventarioAmbiguo as error:
                 form.add_error(None, str(error))
             else:
                 messages.success(request, f"Pedido {pedido.folio} actualizado.")
+                _avisar_por_surtir(request, por_surtir)
                 return redirect("apartados:detalle", pk=pedido.pk)
 
     presentaciones = Presentacion.objects.filter(activo=True).select_related("perfume")
@@ -169,7 +324,7 @@ def editar_pedido(request, pk):
         },
     )
 
-
+@staff_member_required
 def detalle_pedido(request, pk):
     pedido = get_object_or_404(
         PedidoApartado.objects.prefetch_related(
@@ -180,6 +335,146 @@ def detalle_pedido(request, pk):
     return render(request, 'apartados/detalle.html', {
         'pedido': pedido,
     })
+
+
+@staff_member_required
+def surtir_pedido(request, pk):
+    """Reintenta descontar las líneas por surtir de un pedido (ya llegó la mercancía)."""
+    pedido = get_object_or_404(PedidoApartado, pk=pk)
+    if request.method == "POST":
+        try:
+            surtidas = surtir_pendientes(PedidoApartado.objects.filter(pk=pedido.pk))
+        except ArticuloInventarioAmbiguo as error:
+            messages.error(request, str(error))
+        else:
+            pendientes = pedido.items_por_surtir.count()
+            if surtidas and not pendientes:
+                messages.success(request, "Listo: todos los productos quedaron surtidos.")
+            elif surtidas:
+                messages.warning(request, f"Se surtieron {surtidas}; faltan {pendientes} por llegar.")
+            else:
+                messages.error(request, "Todavía no hay existencia suficiente para surtir.")
+    return redirect("apartados:detalle", pk=pedido.pk)
+
+
+@staff_member_required
+def por_surtir(request):
+    """Lista de compras: lo que falta comprar para surtir pedidos ya apartados."""
+    if request.method == "POST":
+        try:
+            surtidas = surtir_pendientes()
+        except ArticuloInventarioAmbiguo as error:
+            messages.error(request, str(error))
+        else:
+            if surtidas:
+                messages.success(request, f"Se surtieron {surtidas} producto(s) con la existencia actual.")
+            else:
+                messages.info(request, "No hubo nada que surtir con la existencia actual.")
+        return redirect("apartados:por_surtir")
+
+    pendientes = PedidoApartadoItem.objects.filter(
+        anulado=False,
+        surtido=False,
+        pedido__estado__in=("abierto", "liquidado"),
+    )
+    perfumes = Perfume.objects.filter(presentaciones__apartado_items__in=pendientes).distinct()
+    filtros = ConjuntoFiltros(
+        request,
+        [
+            Busqueda(
+                campos=[
+                    "presentacion__perfume__nombre",
+                    "presentacion__perfume__marca",
+                    "pedido__folio",
+                    "pedido__cliente_nombre",
+                    "pedido__cliente_telefono",
+                ],
+                placeholder="Perfume, marca, cliente o folio",
+            ),
+            # Se resuelve sobre los grupos ya calculados, no en la consulta
+            Opciones(
+                "situacion",
+                "Situación",
+                [("falta", "Falta comprar"), ("alcanza", "Ya alcanza")],
+                rapido=True,
+            ),
+            filtro_marca(perfumes, campo="presentacion__perfume__marca"),
+            Opciones(
+                "tipo", "Presentación", Presentacion.TIPO_CHOICES, campo="presentacion__tipo"
+            ),
+            Opciones(
+                "estado",
+                "Estado del pedido",
+                [("abierto", "Abierto"), ("liquidado", "Liquidado (ya pagó)")],
+                campo="pedido__estado",
+            ),
+            RangoFechas("fecha", "Fecha del pedido", campo="pedido__fecha_creacion__date"),
+        ],
+        ordenes=[
+            ("faltante", "Mayor faltante", []),
+            ("antiguos", "Espera más larga", []),
+            ("clientes", "Más clientes esperando", []),
+            ("marca", "Marca A–Z", []),
+        ],
+    )
+    # El faltante se calcula con TODOS los pedidos que esperan ese perfume; el
+    # filtro solo decide qué perfumes se muestran.
+    coinciden = set(filtros.aplicar(pendientes).values_list("pk", flat=True))
+
+    items = (
+        pendientes
+        .select_related("pedido", "presentacion__perfume", "presentacion__inventario")
+        .order_by("pedido__fecha_creacion", "pk")
+    )
+
+    grupos = {}
+    for item in items:
+        presentacion = item.presentacion
+        clave = presentacion.inventario_id or f"p{presentacion.pk}"
+        grupo = grupos.setdefault(
+            clave,
+            {
+                "perfume": presentacion.perfume,
+                "inventario": presentacion.inventario,
+                "es_ml": presentacion.tipo == "decant",
+                "requerido": Decimal("0"),
+                "lineas": [],
+            },
+        )
+        grupo["requerido"] += presentacion.cantidad_inventario * item.cantidad
+        grupo["lineas"].append(item)
+
+    for grupo in grupos.values():
+        inventario = grupo["inventario"]
+        grupo["disponible"] = max(inventario.disponible(), Decimal("0")) if inventario else Decimal("0")
+        grupo["faltante"] = max(grupo["requerido"] - grupo["disponible"], Decimal("0"))
+        grupo["clientes"] = len({linea.pedido_id for linea in grupo["lineas"]})
+
+    situacion = filtros["situacion"].valores
+    lista = [
+        g
+        for g in grupos.values()
+        if any(linea.pk in coinciden for linea in g["lineas"])
+        and (not situacion or ("falta" if g["faltante"] > 0 else "alcanza") in situacion)
+    ]
+    lista.sort(key=lambda g: (g["perfume"].marca.casefold(), g["perfume"].nombre.casefold()))
+    if filtros.orden == "faltante":
+        lista.sort(key=lambda g: -g["faltante"])
+    elif filtros.orden == "clientes":
+        lista.sort(key=lambda g: -g["clientes"])
+    elif filtros.orden == "antiguos":
+        lista.sort(key=lambda g: g["lineas"][0].pedido.fecha_creacion)
+    return render(
+        request,
+        "apartados/por_surtir.html",
+        {
+            "grupos": lista,
+            "total_lineas": sum(len(g["lineas"]) for g in lista),
+            "hay_pendientes": bool(grupos),
+            "se_puede_surtir": any(g["disponible"] > 0 for g in grupos.values()),
+            "filtros": filtros,
+        },
+    )
 
 
 @staff_member_required
@@ -259,6 +554,12 @@ def cambiar_estado(request, pk):
         return redirect("apartados:detalle", pk=pedido.pk)
     if nuevo_estado in ("liquidado", "entregado") and pedido.total_pagado < pedido.total:
         messages.error(request, "El pedido debe estar completamente pagado.")
+        return redirect("apartados:detalle", pk=pedido.pk)
+    if nuevo_estado == "entregado" and pedido.pendiente_surtir:
+        messages.error(
+            request,
+            "Este pedido tiene productos por surtir. Surte lo pendiente antes de entregarlo.",
+        )
         return redirect("apartados:detalle", pk=pedido.pk)
 
     with transaction.atomic():
@@ -437,22 +738,26 @@ def buscar_presentaciones(request):
     presentaciones = (
         Presentacion.objects
         .filter(activo=True)
-        .select_related('perfume')
+        .select_related('perfume', 'inventario')
     )
 
-    if termino:
-        presentaciones = presentaciones.filter(
-            perfume__nombre__icontains=termino
-        ) | presentaciones.filter(
-            perfume__marca__icontains=termino
-        )
-
-    presentaciones = presentaciones.order_by(
+    # Permite combinar palabras: "khamrah decant 5ml"
+    presentaciones = buscar(
+        presentaciones,
+        termino,
+        ['perfume__nombre', 'perfume__marca', 'perfume__inspirado_en', 'tipo'],
+        exactos=['volumen_ml'],
+    ).order_by(
         'perfume__marca',
         'perfume__nombre',
+        'perfume_id',
+        'tipo',
+        # volumen_ml es texto: por longitud primero, 3 y 5 van antes que 10
+        Length('volumen_ml'),
         'volumen_ml',
     )[:15]
 
+    unidades = unidades_disponibles(presentaciones)
     resultados = []
 
     for presentacion in presentaciones:
@@ -464,15 +769,21 @@ def buscar_presentaciones(request):
                 f'{presentacion.get_tipo_display()} '
                 f'{presentacion.volumen_ml} ml'
             ),
+            'marca': presentacion.perfume.marca,
+            'perfume': presentacion.perfume.nombre,
+            'presentacion': (
+                f'{presentacion.get_tipo_display()} '
+                f'{presentacion.volumen_ml} ml'
+            ),
             'precio': str(presentacion.precio),
-            'stock': float(presentacion.stock_disponible()),
+            'stock': float(unidades[presentacion.pk]),
         })
 
     return JsonResponse(resultados, safe=False)
 
 
 
-@login_required
+@staff_member_required
 @transaction.atomic
 def liquidar_pedido(request, pk):
     """
@@ -537,15 +848,6 @@ def pedido_publico(request, token):
         {'pedido': pedido},
     )
 
-from datetime import date, timedelta
-
-from django.contrib.admin.views.decorators import staff_member_required
-from django.db.models import Count, Sum, F, DecimalField
-from django.shortcuts import render
-from django.utils import timezone
-
-from .models import PedidoApartado, PedidoApartadoItem
-
 
 def _parse_fecha(valor, default):
     try:
@@ -557,23 +859,60 @@ def _parse_fecha(valor, default):
 @staff_member_required
 def presentaciones_mas_vendidas(request):
     hoy = timezone.localdate()
-    fecha_fin = _parse_fecha(request.GET.get("fecha_fin"), hoy)
-    fecha_inicio = _parse_fecha(
-        request.GET.get("fecha_inicio"), hoy - timedelta(days=30)
+    vendidos = Perfume.objects.filter(presentaciones__apartado_items__isnull=False).distinct()
+    filtros = ConjuntoFiltros(
+        request,
+        [
+            Busqueda(
+                campos=["presentacion__perfume__nombre", "presentacion__perfume__marca"],
+                placeholder="Perfume o marca",
+            ),
+            RangoFechas(
+                "fecha",
+                "Fecha del pedido",
+                campo="pedido__fecha_creacion__date",
+                inicial=(hoy - timedelta(days=30), hoy),
+            ),
+            Opciones(
+                "estado",
+                "Estado del pedido",
+                [(v, n) for v, n in PedidoApartado.ESTADO_CHOICES if v != "cancelado"],
+                campo="pedido__estado",
+                inicial=("liquidado", "entregado"),
+            ),
+            Opciones(
+                "tipo", "Presentación", Presentacion.TIPO_CHOICES, campo="presentacion__tipo"
+            ),
+            Opciones(
+                "ml",
+                "Tamaño",
+                opciones_volumen(Presentacion.objects.filter(apartado_items__isnull=False)),
+                campo="presentacion__volumen_ml",
+            ),
+            filtro_marca(vendidos, campo="presentacion__perfume__marca"),
+            Opciones(
+                "genero", "Género", Perfume.GENERO_CHOICES, campo="presentacion__perfume__genero"
+            ),
+            Opciones(
+                "familia",
+                "Familia olfativa",
+                opciones_modelo(FamiliaOlfativa.objects.filter(perfumes__in=vendidos).distinct()),
+                campo="presentacion__perfume__familia_olfativa",
+            ),
+        ],
+        ordenes=[
+            ("unidades", "Más unidades", []),
+            ("ingresos", "Más ingresos", []),
+            ("pedidos", "En más pedidos", []),
+        ],
     )
-    tipo = request.GET.get("tipo", "")
-    incluir_abiertos = request.GET.get("incluir_abiertos") == "1"
-
-    items = PedidoApartadoItem.objects.filter(
-        pedido__fecha_creacion__date__range=(fecha_inicio, fecha_fin),
-    ).exclude(pedido__estado="cancelado")
-
-    # Por defecto solo cuenta pedidos con venta real (liquidado / entregado)
-    if not incluir_abiertos:
-        items = items.filter(pedido__estado__in=["liquidado", "entregado"])
-
-    if tipo:
-        items = items.filter(presentacion__tipo=tipo)
+    # El orden se aplica sobre el ranking agrupado
+    items = filtros.aplicar(PedidoApartadoItem.objects.exclude(pedido__estado="cancelado"))
+    criterio = {
+        "unidades": ("-unidades", "-veces_en_pedidos"),
+        "ingresos": ("-ingresos", "-unidades"),
+        "pedidos": ("-veces_en_pedidos", "-unidades"),
+    }[filtros.orden]
 
     ranking = (
         items.values(
@@ -591,7 +930,7 @@ def presentaciones_mas_vendidas(request):
                 output_field=DecimalField(),
             ),
         )
-        .order_by("-unidades", "-veces_en_pedidos")
+        .order_by(*criterio, "presentacion_id")
     )
 
     return render(
@@ -599,17 +938,7 @@ def presentaciones_mas_vendidas(request):
         "apartados/mas_vendidas.html",
         {
             "ranking": ranking,
-            "fecha_inicio": fecha_inicio,
-            "fecha_fin": fecha_fin,
-            "tipo": tipo,
-            "incluir_abiertos": incluir_abiertos,
-            "tipos": [
-                ("decant", "Decant"),
-                ("original", "Tamaño Original"),
-                ("set", "Set"),
-                ("miniatura", "Miniatura"),
-                ("otro", "Otro"),
-            ],
+            "filtros": filtros,
         },
     )
 

@@ -1,0 +1,71 @@
+{% extends 'tienda/base_tienda.html' %}
+{% block title %}Envío y pago — Arabes en Reynosa{% endblock %}
+
+{% block tienda %}
+{% include 'tienda/_pasos.html' %}
+<div class="t-layout">
+    <section>
+        <h1>Elige tu envío</h1>
+        <div class="t-card" style="margin-bottom:1.5rem">
+            <strong>{{ datos.nombre }}</strong> · {{ datos.email }} · {{ datos.telefono }}<br>
+            <span class="t-muted">{{ datos.calle }} {{ datos.numero }}, {{ datos.colonia }}, CP {{ datos.codigo_postal }}, {{ datos.ciudad }}</span><br>
+            <a class="t-muted" href="{% url 'tienda:checkout' %}">Cambiar datos</a>
+        </div>
+
+        {% if error %}<div class="t-aviso t-aviso--error">{{ error }}</div>{% endif %}
+
+        <form method="post" id="form-pago">
+            {% csrf_token %}
+            <div class="t-opciones" role="radiogroup" aria-label="Opciones de envío">
+                {% for o in opciones %}
+                <label class="t-opcion">
+                    <input type="radio" name="opcion" value="{{ o.id }}" data-costo="{{ o.costo }}" {% if forloop.first %}checked{% endif %} required>
+                    <span>
+                        <strong>{{ o.descripcion }}</strong>
+                        {% if o.dias %}<br><span class="t-muted">Entrega estimada: {{ o.dias }}</span>{% endif %}
+                    </span>
+                    <span class="t-opcion-precio t-num">{% if o.costo_decimal == 0 %}<span class="t-gratis">Gratis</span>{% else %}${{ o.costo_decimal|floatformat:2 }}{% endif %}</span>
+                </label>
+                {% empty %}
+                <div class="t-aviso t-aviso--error">No encontramos opciones de envío para tu dirección. Escríbenos y te ayudamos.</div>
+                {% endfor %}
+            </div>
+
+            {% if opciones %}
+            <div class="t-card" style="margin-top:1.5rem">
+                <div class="t-resumen-fila"><span>Subtotal</span><span class="t-num">${{ subtotal|floatformat:2 }}</span></div>
+                <div class="t-resumen-fila"><span>Envío</span><span class="t-num" id="envio-monto">—</span></div>
+                <div class="t-resumen-fila t-resumen-total"><span>Total</span><span class="t-num" id="total-monto">${{ subtotal|floatformat:2 }}</span></div>
+                <button class="t-btn t-btn--bloque" type="submit" style="margin-top:1rem">Pagar con Mercado Pago</button>
+                <p class="t-muted" style="margin-top:.75rem">Te llevaremos a Mercado Pago para pagar con tarjeta, OXXO o SPEI. Apartamos tu pedido por tiempo limitado mientras completas el pago.</p>
+            </div>
+            {% endif %}
+        </form>
+    </section>
+    {% include 'tienda/_resumen.html' %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ block.super }}
+<script>
+(function () {
+    const subtotal = parseFloat("{{ subtotal|stringformat:'s' }}");
+    const fmt = (n) => "$" + n.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    function recalcular() {
+        const sel = document.querySelector('input[name="opcion"]:checked');
+        if (!sel) return;
+        const envio = parseFloat(sel.dataset.costo) || 0;
+        document.getElementById("envio-monto").textContent = envio === 0 ? "Gratis" : fmt(envio);
+        document.getElementById("total-monto").textContent = fmt(subtotal + envio);
+    }
+    document.querySelectorAll('input[name="opcion"]').forEach((r) => r.addEventListener("change", recalcular));
+    recalcular();
+    const form = document.getElementById("form-pago");
+    if (form) form.addEventListener("submit", () => {
+        const boton = form.querySelector("button[type=submit]");
+        if (boton) { boton.disabled = true; boton.textContent = "Conectando con Mercado Pago…"; }
+    });
+})();
+</script>
+{% endblock %}

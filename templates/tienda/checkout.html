@@ -1,0 +1,66 @@
+{% extends 'tienda/base_tienda.html' %}
+{% block title %}Datos de envío — Arabes en Reynosa{% endblock %}
+
+{% block tienda %}
+{% include 'tienda/_pasos.html' %}
+<div class="t-layout">
+    <section>
+        <h1>¿A dónde lo enviamos?</h1>
+        <form method="post" novalidate>
+            {% csrf_token %}
+            {% if form.non_field_errors %}<div class="t-aviso t-aviso--error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+
+            <h2 class="t-seccion-titulo">Contacto</h2>
+            <div class="t-form-grid">
+                <div class="t-campo t-campo--ancho">{{ form.nombre.label_tag }}{{ form.nombre }}{{ form.nombre.errors }}</div>
+                <div class="t-campo">{{ form.email.label_tag }}{{ form.email }}{{ form.email.errors }}</div>
+                <div class="t-campo">{{ form.telefono.label_tag }}{{ form.telefono }}{{ form.telefono.errors }}</div>
+            </div>
+
+            <h2 class="t-seccion-titulo">Dirección</h2>
+            <div class="t-form-grid">
+                <div class="t-campo t-campo--ancho">{{ form.calle.label_tag }}{{ form.calle }}{{ form.calle.errors }}</div>
+                <div class="t-campo">{{ form.numero.label_tag }}{{ form.numero }}{{ form.numero.errors }}</div>
+                <div class="t-campo">{{ form.colonia.label_tag }}{{ form.colonia }}{{ form.colonia.errors }}</div>
+                <div class="t-campo">{{ form.codigo_postal.label_tag }}{{ form.codigo_postal }}{{ form.codigo_postal.errors }}</div>
+                <div class="t-campo">{{ form.ciudad.label_tag }}{{ form.ciudad }}{{ form.ciudad.errors }}</div>
+                <div class="t-campo">{{ form.estado_mx.label_tag }}{{ form.estado_mx }}{{ form.estado_mx.errors }}</div>
+                <div class="t-campo t-campo--ancho">{{ form.referencias.label_tag }}{{ form.referencias }}{{ form.referencias.errors }}</div>
+            </div>
+
+            <div class="t-campo" style="margin-top:1.5rem">
+                <label class="t-check" style="text-transform:none;letter-spacing:0;font-size:.85rem;color:inherit">
+                    {{ form.acepta_terminos }}
+                    <span>Acepto los <a href="{% url 'tienda:legal' 'terminos' %}" target="_blank" rel="noopener">términos y condiciones</a> y el <a href="{% url 'tienda:legal' 'privacidad' %}" target="_blank" rel="noopener">aviso de privacidad</a>.</span>
+                </label>
+                {{ form.acepta_terminos.errors }}
+            </div>
+
+            <button class="t-btn t-btn--bloque" type="submit" style="margin-top:1.5rem">Ver opciones de envío</button>
+        </form>
+    </section>
+    {% include 'tienda/_resumen.html' %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ block.super }}
+<script>
+// Autocompletado del navegador para contacto y dirección.
+(function () {
+    const mapa = {
+        nombre: "name", email: "email", telefono: "tel", calle: "address-line1",
+        numero: "address-line2", colonia: "address-level3", codigo_postal: "postal-code",
+        ciudad: "address-level2", estado_mx: "address-level1",
+    };
+    Object.entries(mapa).forEach(([nombre, valor]) => {
+        const el = document.querySelector(`[name="${nombre}"]`);
+        if (el) el.setAttribute("autocomplete", valor);
+    });
+    const tel = document.querySelector('[name="telefono"]');
+    if (tel) tel.setAttribute("inputmode", "tel");
+    const cp = document.querySelector('[name="codigo_postal"]');
+    if (cp) cp.setAttribute("inputmode", "numeric");
+})();
+</script>
+{% endblock %}

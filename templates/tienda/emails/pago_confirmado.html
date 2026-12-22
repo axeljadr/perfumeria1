@@ -1,0 +1,6 @@
+{% extends 'tienda/emails/_layout.html' %}
+{% block cuerpo %}
+<p>Hola {{ pedido.nombre }},</p>
+<p>¡Gracias por tu compra! Recibimos tu pago del pedido <strong>{{ pedido.folio }}</strong>.
+{% if pedido.metodo_envio == "local" %}Te contactaremos para coordinar la entrega en {{ pedido.ciudad }}.{% else %}Te enviaremos la guía de rastreo en cuanto salga tu paquete.{% endif %}</p>
+{% endblock %}

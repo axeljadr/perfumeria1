@@ -1,0 +1,12 @@
+{% comment %} Requiere `filtros` y `pagina` (Page de Django). {% endcomment %}
+{% if pagina.has_other_pages %}
+<nav class="fl-paginacion" aria-label="Paginación">
+    {% if pagina.has_previous %}<a href="{{ filtros.prefijo_pagina }}{{ pagina.previous_page_number }}" aria-label="Página anterior">‹</a>{% endif %}
+    {% for n in pagina.paginator.page_range %}
+        {% if n == pagina.number %}<span class="actual" aria-current="page">{{ n }}</span>
+        {% elif n >= pagina.number|add:'-1' and n <= pagina.number|add:'1' or n == 1 or n == pagina.paginator.num_pages %}<a href="{{ filtros.prefijo_pagina }}{{ n }}">{{ n }}</a>
+        {% elif n == pagina.number|add:'-2' or n == pagina.number|add:'2' %}<span class="puntos">…</span>{% endif %}
+    {% endfor %}
+    {% if pagina.has_next %}<a href="{{ filtros.prefijo_pagina }}{{ pagina.next_page_number }}" aria-label="Página siguiente">›</a>{% endif %}
+</nav>
+{% endif %}

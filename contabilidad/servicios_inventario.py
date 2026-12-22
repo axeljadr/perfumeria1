@@ -1,7 +1,8 @@
 from datetime import timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
+from django.db.models import Sum
 from django.utils import timezone
 
 from .models import (
@@ -25,6 +26,38 @@ class ArticuloInventarioAmbiguo(ValueError):
 
 def disponible(inventario):
     return inventario.disponible()
+
+
+def unidades_disponibles(presentaciones):
+    """{presentacion.pk: unidades vendibles} con una sola consulta de reservas.
+
+    Equivale a llamar `stock_disponible()` en cada una; pásalas con
+    `select_related("inventario")`.
+    """
+    presentaciones = list(presentaciones)
+    reservado = dict(
+        ReservaInventario.objects.filter(
+            inventario_id__in={p.inventario_id for p in presentaciones if p.inventario_id},
+            estado="activa",
+            expira_en__gt=timezone.now(),
+        )
+        .order_by()
+        .values_list("inventario_id")
+        .annotate(t=Sum("cantidad"))
+    )
+    unidades = {}
+    for p in presentaciones:
+        unidades[p.pk] = 0
+        if not p.inventario_id:
+            continue
+        try:
+            por_unidad = p.cantidad_inventario
+        except InvalidOperation:  # volumen que no es un número
+            continue
+        libre = p.inventario.cantidad - reservado.get(p.inventario_id, Decimal("0"))
+        if por_unidad > 0 and libre > 0:
+            unidades[p.pk] = int(libre // por_unidad)
+    return unidades
 
 
 # ---------- Movimientos ----------

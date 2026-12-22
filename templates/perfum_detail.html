@@ -1,179 +1,187 @@
 {% extends 'base.html' %}
-
 {% load static %}
-<head>
-    {% block title %}{{ perfume.nombre }} — Arabes en Reynosa{% endblock %}
-    {% block extra_css %}
-    <link rel="stylesheet" href="{% static 'css/detalle.css' %}">
-{% endblock %}
-</head>
-{% block content %}
-<section class="detalle-container">
 
+{% block title %}{{ perfume.nombre }} de {{ perfume.marca }} — Arabes en Reynosa{% endblock %}
+{% block descripcion %}{{ perfume.marca }} {{ perfume.nombre }}{% if perfume.inspirado_en %}, inspirado en {{ perfume.inspirado_en }}{% endif %}. {{ perfume.descripcion|truncatechars:120 }}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/detalle.css' %}?v=3">
+{% endblock %}
+
+{% block content %}
+<nav class="migas" aria-label="Ruta">
+    <a href="{% url 'catalogo' %}">Catálogo</a> <span aria-hidden="true">/</span> <span>{{ perfume.marca }}</span>
+</nav>
+
+<article class="detalle">
     <div class="detalle-imagen">
         {% if perfume.imagen_portada %}
-        <img src="{{ perfume.imagen_portada.url }}" alt="{{ perfume.nombre }}">
+        <img src="{{ perfume.imagen_portada.url }}" alt="{{ perfume.marca }} {{ perfume.nombre }}" width="800" height="1000">
         {% else %}
-        <div class="sin-imagen grande">Sin imagen</div>
+        <div class="detalle-sin-imagen" aria-hidden="true">{{ perfume.nombre|slice:":1" }}</div>
         {% endif %}
     </div>
 
     <div class="detalle-info">
-        <span class="detalle-marca">{{ perfume.marca }}</span>
+        <p class="sobretitulo">{{ perfume.marca }}</p>
         <h1 class="detalle-nombre">{{ perfume.nombre }}</h1>
-        <span class="detalle-genero">{{ perfume.get_genero_display }}</span>
+        <p class="detalle-sub">
+            {{ perfume.get_genero_display }}{% if perfume.familia_olfativa %} · {{ perfume.familia_olfativa }}{% endif %}
+        </p>
         {% if perfume.inspirado_en %}
-        <span class="detalle-genero">Perfume inspirado: {{ perfume.inspirado_en }}</span>
-        {% endif %}
-
-        {% if perfume.descripcion %}
-        <p class="detalle-descripcion">{{ perfume.descripcion }}</p>
+        <p class="detalle-inspirado">Inspirado en <strong>{{ perfume.inspirado_en }}</strong></p>
         {% endif %}
 
         {% if presentaciones %}
-        <div class="presentaciones-selector">
-            <h3>Presentación</h3>
-            <div class="presentaciones-opciones">
+        <section class="detalle-compra" aria-label="Comprar">
+            <p class="detalle-etiqueta" id="etiqueta-presentacion">Elige presentación</p>
+            <div class="presentaciones-opciones" role="group" aria-labelledby="etiqueta-presentacion">
                 {% for p in presentaciones %}
-                <button class="btn-presentacion {% if forloop.first %}activo{% endif %}"
-                        data-precio="{{ p.precio }}"
-                        data-stock="{{ p.stock }}"
+                <button type="button" class="btn-presentacion {% if forloop.first %}activo{% endif %}"
+                        data-id="{{ p.pk }}" data-precio="{{ p.precio }}" data-stock="{{ p.stock }}"
+                        aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}"
                         onclick="seleccionarPresentacion(this)">
-                    {{ p.get_tipo_display }} {{ p.volumen_ml }}
-                    {% if not p.disponible %}<br><small>Solicitar</small>{% endif %}
+                    <span class="pres-nombre">{{ p.volumen_ml }} ml</span>
+                    <span class="pres-tipo">{{ p.get_tipo_display }}{% if not p.disponible %} · por pedido{% endif %}</span>
                 </button>
                 {% endfor %}
             </div>
-            <div class="precio-seleccionado">
-                <span id="precio-display">${{ presentaciones.0.precio }}</span>
-                <span id="stock-display">
-                    {% if presentaciones.0.disponible %}En stock{% else %}Disponible por pedido{% endif %}
-                </span>
+
+            <div class="barra-compra">
+                <div class="barra-compra-precio">
+                    <span id="precio-display" class="num">${{ presentaciones.0.precio|floatformat:2 }}</span>
+                    <span id="stock-display" class="detalle-stock">{% if presentaciones.0.disponible %}En stock{% else %}Disponible por pedido{% endif %}</span>
+                </div>
+                <form class="barra-compra-form" method="post" action="{% url 'tienda:carrito_agregar' %}" data-agregar-carrito data-sincronizar>
+                    {% csrf_token %}
+                    <input type="hidden" name="presentacion_id" value="{{ presentaciones.0.pk }}">
+                    <label class="solo-lectores" for="cantidad-detalle">Cantidad</label>
+                    <input id="cantidad-detalle" class="cantidad" type="number" name="cantidad" value="1" min="1" max="{{ presentaciones.0.stock|default:1 }}" inputmode="numeric">
+                    <button class="btn btn--primario" type="submit" {% if not presentaciones.0.disponible %}disabled{% endif %}>
+                        {% if presentaciones.0.disponible %}Agregar al carrito{% else %}Agotado{% endif %}
+                    </button>
+                </form>
             </div>
-        </div>
+            <ul class="detalle-garantias">
+                <li>Pago seguro con tarjeta, OXXO o SPEI</li>
+                <li>Entrega local en Reynosa y envíos a todo México</li>
+            </ul>
+        </section>
+        {% else %}
+        <p class="aviso">Pregúntanos por este perfume: lo conseguimos por pedido.</p>
         {% endif %}
 
-        {% if perfume.familia_olfativa or perfume.longevidad or perfume.estela or perfume.uso %}
-        <div class="perfil-olfativo">
-            {% if perfume.familia_olfativa %}
-            <div class="perfil-item">
-                <span class="perfil-label">Familia</span>
-                <span>{{ perfume.familia_olfativa }}</span>
-            </div>
-            {% endif %}
+        {% if perfume.descripcion %}
+        <p class="detalle-descripcion">{{ perfume.descripcion|linebreaksbr }}</p>
+        {% endif %}
+
+        {% if perfume.longevidad or perfume.estela or perfume.uso %}
+        <dl class="perfil-olfativo">
             {% if perfume.longevidad %}
             <div class="perfil-item">
-                <span class="perfil-label">Longevidad</span>
-                <span>{{ perfume.get_longevidad_display }}</span>
+                <dt>Longevidad</dt>
+                <dd>{{ perfume.get_longevidad_display }}
+                    <span class="nivel" aria-hidden="true">{% for i in "12345" %}<span class="{% if forloop.counter <= perfume.longevidad_nivel %}on{% endif %}"></span>{% endfor %}</span>
+                </dd>
             </div>
             {% endif %}
             {% if perfume.estela %}
             <div class="perfil-item">
-                <span class="perfil-label">Estela</span>
-                <span>{{ perfume.get_estela_display }}</span>
+                <dt>Estela</dt>
+                <dd>{{ perfume.get_estela_display }}
+                    <span class="nivel" aria-hidden="true">{% for i in "12345" %}<span class="{% if forloop.counter <= perfume.estela_nivel %}on{% endif %}"></span>{% endfor %}</span>
+                </dd>
             </div>
             {% endif %}
             {% if perfume.uso %}
             <div class="perfil-item">
-                <span class="perfil-label">Uso</span>
-                <span>{{ perfume.get_uso_display }}</span>
+                <dt>Uso</dt>
+                <dd>{{ perfume.get_uso_display }}</dd>
             </div>
             {% endif %}
-        </div>
+        </dl>
         {% endif %}
 
-        {% if perfume.acordes.all %}
-        <div class="acordes">
-            <h3>Acordes principales</h3>
+        {% with acordes=perfume.acordes.all %}
+        {% if acordes %}
+        <section class="detalle-bloque">
+            <h2 class="detalle-etiqueta">Acordes principales</h2>
             <div class="tags-grid">
-                {% for acorde in perfume.acordes.all %}
-                <span class="tag-color" style="background-color: {{ acorde.color }}; color: {{ acorde.color_texto }}; --borde: {{ acorde.color_borde }};">
-                    {{ acorde.nombre }}
-                </span>
+                {% for acorde in acordes %}
+                <span class="tag-color" style="background-color: {{ acorde.color }}; color: {{ acorde.color_texto }}; --borde: {{ acorde.color_borde }};">{{ acorde.nombre }}</span>
                 {% endfor %}
             </div>
-        </div>
+        </section>
         {% endif %}
+        {% endwith %}
 
-        {% if perfume.notas.all %}
-        <div class="notas">
-            <h3>Notas</h3>
+        {% with notas=perfume.notas.all %}
+        {% if notas %}
+        <section class="detalle-bloque">
+            <h2 class="detalle-etiqueta">Notas</h2>
             <div class="tags-grid">
-                {% for nota in perfume.notas.all %}
-                <span class="tag-color" style="background-color: {{ nota.color }}; color: {{ nota.color_texto }}; --borde: {{ nota.color_borde }};">
-                    {{ nota.nombre }}
-                </span>
+                {% for nota in notas %}
+                <span class="tag-color" style="background-color: {{ nota.color }}; color: {{ nota.color_texto }}; --borde: {{ nota.color_borde }};">{{ nota.nombre }}</span>
                 {% endfor %}
             </div>
-        </div>
+        </section>
         {% endif %}
+        {% endwith %}
 
         {% if request.user.is_staff %}
-        <a href="{% url 'editar_perfume' perfume.pk %}" class="btn-primary" style="margin-top:2rem; display:inline-block;">
-            Editar perfume
-        </a>
-        <button type="button" class="btn-danger" style="margin-top:2rem;" onclick="document.getElementById('modal-eliminar').style.display='flex'">
-            Eliminar perfume
-        </button>
+        <details class="detalle-admin">
+            <summary>Administrar perfume</summary>
+            <div class="detalle-admin-acciones">
+                <a href="{% url 'editar_perfume' perfume.pk %}" class="btn btn--secundario btn--chico">Editar perfume</a>
+                <a href="{% url 'presentacion_crear' perfume.pk %}" class="btn btn--secundario btn--chico">+ Presentación</a>
+                <a href="{% url 'contabilidad:compra_create' %}?perfume_id={{ perfume.pk }}" class="btn btn--secundario btn--chico">Registrar compra</a>
+                <button type="button" class="btn btn--fantasma btn--chico texto-peligro" onclick="document.getElementById('modal-eliminar').showModal()">Eliminar</button>
+            </div>
+            <ul class="admin-lista">
+                {% for p in presentaciones_admin %}
+                <li class="admin-item">
+                    <div>
+                        <strong>{{ p.get_tipo_display }} {{ p.volumen_ml }} ml</strong> · <span class="num">${{ p.precio|floatformat:2 }}</span>
+                        <div class="texto-suave">
+                            {% if p.disponible %}{{ p.stock }} en stock{% else %}Sin stock{% endif %}
+                            {% with ap=p.apartados_activos %}{% if ap %} · {{ ap }} apartado{{ ap|pluralize }}{% endif %}{% endwith %}
+                            {% if not p.activo %} · <span class="badge badge--rojo">Inactiva</span>{% endif %}
+                        </div>
+                    </div>
+                    <div class="admin-item-acciones">
+                        <a href="{% url 'presentacion_editar' p.pk %}">Editar</a>
+                        <a href="{% url 'presentacion_eliminar' p.pk %}" class="texto-peligro">Eliminar</a>
+                    </div>
+                </li>
+                {% empty %}
+                <li class="texto-suave">Sin presentaciones aún.</li>
+                {% endfor %}
+            </ul>
+        </details>
+
+        <dialog id="modal-eliminar" class="dialogo">
+            <h2>¿Eliminar perfume?</h2>
+            <p>Se eliminará <strong>{{ perfume.marca }} — {{ perfume.nombre }}</strong> con todas sus presentaciones. No se puede deshacer.</p>
+            <div class="dialogo-acciones">
+                <button type="button" class="btn btn--secundario" onclick="this.closest('dialog').close()">Cancelar</button>
+                <form method="post" action="{% url 'eliminar_perfume' perfume.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn--peligro">Sí, eliminar</button>
+                </form>
+            </div>
+        </dialog>
         {% endif %}
     </div>
-    {% if request.user.is_staff %}
-    <div class="presentaciones-admin">
-        <div class="admin-header">
-            <h3>Presentaciones</h3>
-            <a href="{% url 'presentacion_crear' perfume.pk %}" class="btn-primary btn-sm">+ Agregar</a>
-        </div>
-        <div class="admin-lista">
-            {% for p in presentaciones_admin %}
-            <div class="admin-item">
-                <div class="admin-item-info">
-                    <span class="admin-item-nombre">{{ p.get_tipo_display }} — {{ p.volumen_ml }}</span>
-                    <span class="admin-item-precio">${{ p.precio }}</span>
-                    <span class="admin-item-stock">
-                        {% if p.disponible %}
-                            ✓ {{ p.stock }} en stock
-                        {% else %}
-                            Para pedir
-                        {% endif %}
-                        {% if p.apartados_activos > 0 %}
-                            · <strong style="color:var(--dorado);">{{ p.apartados_activos }}</strong> apartado{% if p.apartados_activos > 1 %}s{% endif %}
-                        {% endif %}
-                    </span>
-                    {% if p.apartados_activos >= p.stock and p.stock > 0 %}
-                    <span style="font-size:0.65rem;color:#8b0000;letter-spacing:0.05em;font-weight:600;">TODO APARTADO</span>
-                    {% endif %}
-                    <span class="admin-item-estado">{% if p.activo %}Activo{% else %}<strong style="color:#ff0000;"> Inactivo </strong>{% endif %}</span>
-                </div>
-                <div class="admin-item-acciones">
-                    <a href="{% url 'presentacion_editar' p.pk %}">Editar</a>
-                    <a href="{% url 'presentacion_eliminar' p.pk %}" class="accion-eliminar">Eliminar</a>
-                </div>
-            </div>
-            {% empty %}
-            <p style="color:var(--gris-claro); font-size:0.85rem;">Sin presentaciones aún.</p>
-            {% endfor %}
-        </div>
-    </div>
-    {% endif %}
-    {% if request.user.is_staff %}
-<div id="modal-eliminar" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:1000; align-items:center; justify-content:center;">
-    <div style="background:#1a1a1a; border:1px solid var(--dorado); border-radius:12px; padding:2rem; max-width:400px; width:90%; text-align:center;">
-        <h3 style="color:var(--dorado); margin-bottom:1rem;">¿Eliminar perfume?</h3>
-        <p style="color:#ccc; margin-bottom:1.5rem;">
-            Esta acción eliminará <strong style="color:white;">{{ perfume.marca }} — {{ perfume.nombre }}</strong> permanentemente, incluyendo todas sus presentaciones.
-        </p>
-        <div style="display:flex; gap:1rem; justify-content:center;">
-            <button type="button" class="btn-secondary"
-                onclick="document.getElementById('modal-eliminar').style.display='none'">
-                Cancelar
-            </button>
-            <form method="POST" action="{% url 'eliminar_perfume' perfume.pk %}">
-                {% csrf_token %}
-                <button type="submit" class="btn-danger">Sí, eliminar</button>
-            </form>
-        </div>
-    </div>
-</div>
-{% endif %}
-</section>
+</article>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Accesibilidad del selector: refleja la presentación activa.
+document.addEventListener("click", (e) => {
+    const btn = e.target.closest(".btn-presentacion");
+    if (!btn) return;
+    document.querySelectorAll(".btn-presentacion").forEach((b) => b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+});
+</script>
 {% endblock %}

@@ -1,0 +1,6 @@
+{% extends 'tienda/emails/_layout.html' %}
+{% block cuerpo %}
+<p>Hola {{ pedido.nombre }},</p>
+<p>Tu pedido <strong>{{ pedido.folio }}</strong> fue entregado. ¡Esperamos que disfrutes tus fragancias!</p>
+<p>Si algo no llegó como esperabas, responde a este correo y lo resolvemos.</p>
+{% endblock %}

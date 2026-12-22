@@ -153,3 +153,38 @@ class InventarioContabilidadCrudTests(TestCase):
         correcciones = original.correcciones.order_by("pk")
         self.assertEqual(correcciones.count(), 2)
         self.assertEqual(correcciones[1].estado, "pendiente")
+
+
+@override_settings(
+    STORAGES={
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    }
+)
+class PantallasGestionTests(TestCase):
+    def setUp(self):
+        self.client.force_login(
+            get_user_model().objects.create_user("staff-pantallas", password="x", is_staff=True)
+        )
+
+    def test_pantallas_principales_renderizan(self):
+        inventario = Inventario.objects.create(nombre="Atomizador", stock_minimo=5)
+        registrar_movimiento(inventario.pk, 2, "saldo_inicial")
+        concepto = Concepto.objects.create(nombre="Venta mostrador", tipo="ingreso")
+        Movimiento.objects.create(concepto=concepto, monto=Decimal("1234.50"))
+
+        dashboard = self.client.get(reverse("contabilidad:dashboard"))
+        self.assertContains(dashboard, "Inventario bajo")
+        self.assertContains(dashboard, "$1,234.50")
+
+        for nombre in ("inventario_list", "movimiento_list", "compra_list"):
+            respuesta = self.client.get(reverse(f"contabilidad:{nombre}"))
+            self.assertEqual(respuesta.status_code, 200, nombre)
+        self.assertContains(self.client.get(reverse("contabilidad:movimiento_list")), "Venta mostrador")
+
+    def test_gestion_requiere_staff(self):
+        self.client.logout()
+        cliente = get_user_model().objects.create_user("cliente-gestion", password="x")
+        self.client.force_login(cliente)
+        respuesta = self.client.get(reverse("contabilidad:dashboard"))
+        self.assertEqual(respuesta.status_code, 302)

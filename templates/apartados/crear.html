@@ -5,91 +5,6 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/formularios.css' %}">
-<style>
-/* ── Buscador de presentaciones ── */
-.presentacion-buscador   { position: relative; width: 100%; }
-.presentacion-select-oculto { display: none; }
-
-.presentacion-dropdown {
-    position: absolute;
-    top: calc(100% + 5px);
-    left: 0; right: 0;
-    z-index: 9999;
-    display: none;
-    max-height: 280px;
-    overflow-y: auto;
-    list-style: none !important;
-    margin: 0;
-    padding: 5px;
-    background: #fff;
-    border: 1px solid rgba(0,0,0,.12);
-    border-radius: .5rem;
-    box-shadow: 0 8px 28px rgba(0,0,0,.13);
-}
-
-.presentacion-opcion {
-    display: flex !important;
-    justify-content: space-between;
-    align-items: center;
-    gap: .75rem;
-    padding: .55rem .75rem;
-    margin-bottom: 2px;
-    border: 1px solid transparent;
-    border-radius: .35rem;
-    cursor: pointer;
-    transition: background .15s, border-color .15s;
-    list-style: none !important;
-}
-.presentacion-opcion:last-child { margin-bottom: 0; }
-.presentacion-opcion:hover {
-    background: #e8f0fe;
-    border-color: rgba(13,110,253,.2);
-}
-
-.op-left  { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.op-nombre {
-    font-size: .85rem;
-    font-weight: 600;
-    color: #1a1a1a;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-.op-sub { font-size: .72rem; color: #888; }
-
-.op-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
-.op-precio {
-    background: #0a0a0a;
-    color: #fff;
-    font-size: .78rem;
-    font-weight: 700;
-    padding: 2px 10px;
-    border-radius: 20px;
-    letter-spacing: .3px;
-}
-.op-stock {
-    font-size: .65rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    padding: 1px 7px;
-    border-radius: 4px;
-    letter-spacing: .04em;
-}
-.op-stock.ok  { background: #e8f5e9; color: #2e7d32; }
-.op-stock.out { background: #ffebee; color: #c62828; }
-
-.op-sin-resultados {
-    padding: .65rem .75rem;
-    font-size: .82rem;
-    color: #aaa;
-    font-style: italic;
-    cursor: default;
-    list-style: none;
-}
-
-.presentacion-dropdown::-webkit-scrollbar { width: 5px; }
-.presentacion-dropdown::-webkit-scrollbar-thumb { background: #ddd; border-radius: 10px; }
-</style>
 {% endblock %}
 
 {% block content %}
@@ -106,6 +21,7 @@
         <div class="form-section">
             <h3>Datos del cliente</h3>
             {% for field in form %}
+            {% if field.name != "con_insumos" %}
             <div class="form-group">
                 {{ field.label_tag }}
                 {{ field }}
@@ -115,6 +31,7 @@
                     </ul>
                 {% endif %}
             </div>
+            {% endif %}
             {% endfor %}
             {{ form.non_field_errors }}
             <div class="form-check mb-3">
@@ -179,14 +96,14 @@
             </div>
 
             <div style="margin-top:1rem;display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
-                <button type="button" id="add-item" class="btn-secondary btn-sm">+ Agregar producto</button>
+                <button type="button" id="add-item" class="btn btn--secundario btn--chico">+ Agregar producto</button>
                 <strong id="products-total" aria-live="polite">Total: $0.00</strong>
             </div>
         </div>
 
         <div class="form-actions">
-            <button type="submit" class="btn-primary">{% if edicion %}Guardar cambios{% else %}Guardar pedido{% endif %}</button>
-            <a href="{% if edicion %}{% url 'apartados:detalle' pedido.pk %}{% else %}{% url 'apartados:lista_pedidos' %}{% endif %}" class="btn-secondary">Cancelar</a>
+            <button type="submit" class="btn btn--primario">{% if edicion %}Guardar cambios{% else %}Guardar pedido{% endif %}</button>
+            <a href="{% if edicion %}{% url 'apartados:detalle' pedido.pk %}{% else %}{% url 'apartados:lista_pedidos' %}{% endif %}" class="btn btn--secundario">Cancelar</a>
         </div>
     </form>
 </div>
@@ -271,6 +188,13 @@ document.addEventListener('DOMContentLoaded', function () {
         dropdown.style.display = 'none';
     }
 
+    function crear(etiqueta, clase, texto = '') {
+        const el = document.createElement(etiqueta);
+        el.className = clase;
+        el.textContent = texto;
+        return el;
+    }
+
     /* ── Renderiza los resultados en el dropdown ── */
     function mostrarResultados(item, resultados) {
         const dropdown = item.querySelector('.presentacion-dropdown');
@@ -285,17 +209,19 @@ document.addEventListener('DOMContentLoaded', function () {
             resultados.forEach(p => {
                 const li = document.createElement('li');
                 li.className = 'presentacion-opcion';
-                li.innerHTML = `
-                    <div class="op-left">
-                        <span class="op-nombre">${p.nombre}</span>
-                        <span class="op-sub">Stock: ${p.stock}</span>
-                    </div>
-                    <div class="op-right">
-                        <span class="op-precio">$${p.precio}</span>
-                        <span class="op-stock ${p.stock > 0 ? 'ok' : 'out'}">
-                            ${p.stock > 0 ? p.stock + ' disp.' : 'Agotado'}
-                        </span>
-                    </div>`;
+                const info = crear('div', 'op-info');
+                info.append(
+                    crear('span', 'op-marca', p.marca),
+                    crear('span', 'op-perfume', p.perfume),
+                    crear('span', 'op-presentacion', p.presentacion)
+                );
+                const lado = crear('div', 'op-lado');
+                lado.append(
+                    crear('span', 'op-precio', `$${p.precio}`),
+                    crear('span', `op-stock ${p.stock > 0 ? 'ok' : 'out'}`,
+                        p.stock > 0 ? `${p.stock} disp.` : 'Por surtir')
+                );
+                li.append(info, lado);
 
                 li.addEventListener('mousedown', e => {
                     e.preventDefault();

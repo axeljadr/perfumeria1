@@ -51,7 +51,13 @@ function initVistaRapida(opciones) {
               <button type="button" class="vr-chip ${i === 0 ? 'activo' : ''}" data-i="${i}">
                 ${esc(x.ml)} ml
               </button>`).join('')}
-          </div>` : '<div class="vr-estado">Sin presentaciones disponibles</div>'}
+          </div>
+          ${opciones.urlAgregar ? `
+          <form class="vr-agregar" method="post" action="${esc(opciones.urlAgregar)}" data-agregar-carrito>
+            <input type="hidden" name="presentacion_id" value="">
+            <input type="hidden" name="cantidad" value="1">
+            <button type="submit" class="btn btn--primario btn--bloque">Agregar al carrito</button>
+          </form>` : ''}` : '<div class="vr-estado">Sin presentaciones disponibles</div>'}
 
         <div class="vr-perfil">
           ${p.longevidad.nivel ? `<div><span>Longevidad</span><span class="vr-puntos">${nivel(p.longevidad.nivel)}</span></div>` : ''}
@@ -75,6 +81,13 @@ function initVistaRapida(opciones) {
       precio.textContent = dinero(x.precio);
       estado.textContent = `${x.tipo} · ${x.disponible ? 'Disponible' : 'Por pedido'}`;
       estado.classList.toggle('pedido', !x.disponible);
+      const form = cuerpo.querySelector('.vr-agregar');
+      if (form) {
+        form.querySelector('[name="presentacion_id"]').value = x.id;
+        const boton = form.querySelector('button[type=submit]');
+        boton.disabled = !x.disponible;
+        boton.textContent = x.disponible ? 'Agregar al carrito' : 'Agotado por ahora';
+      }
       cuerpo.querySelectorAll('.vr-chip').forEach((c) =>
         c.classList.toggle('activo', Number(c.dataset.i) === i));
     }

@@ -15,53 +15,17 @@
     </div>
 </div>
 
-<!-- Filtros -->
-<div class="card mb-4">
-    <div class="card-body">
-        <form method="GET" class="row g-3">
-            <div class="col-md-4">
-                <label class="form-label">Perfume</label>
-                <select name="perfume" class="form-select">
-                    <option value="">Todos</option>
-                    {% for perfume in perfumes %}
-                    <option value="{{ perfume.id }}" {% if request.GET.perfume == perfume.id|stringformat:'s' %}selected{% endif %}>
-                        {{ perfume.marca }} - {{ perfume.nombre }}
-                    </option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">Tipo</label>
-                <select name="tipo" class="form-select">
-                    <option value="">Todos</option>
-                    <option value="decant" {% if request.GET.tipo == 'decant' %}selected{% endif %}>Decant</option>
-                    <option value="original" {% if request.GET.tipo == 'original' %}selected{% endif %}>Original</option>
-                    <option value="set" {% if request.GET.tipo == 'set' %}selected{% endif %}>Set</option>
-                    <option value="miniatura" {% if request.GET.tipo == 'miniatura' %}selected{% endif %}>Miniatura</option>
-                    <option value="otro" {% if request.GET.tipo == 'otro' %}selected{% endif %}>Otro</option>
-                </select>
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">Stock mínimo</label>
-                <select name="stock_bajo" class="form-select">
-                    <option value="">Todos</option>
-                    <option value="1" {% if request.GET.stock_bajo == '1' %}selected{% endif %}>Stock bajo (&lt; 5)</option>
-                    <option value="2" {% if request.GET.stock_bajo == '2' %}selected{% endif %}>Sin stock (0)</option>
-                </select>
-            </div>
-            <div class="col-md-2 d-flex align-items-end">
-                <button type="submit" class="btn btn-secondary w-100">
-                    <i class="fas fa-search"></i> Filtrar
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
+{% include 'filtros/panel.html' %}
+
+<p class="fl-resumen">
+    <span><strong>{{ total_presentaciones }}</strong> presentaci{{ total_presentaciones|pluralize:"ón,ones" }}</span>
+    <span><strong>{{ total_stock }}</strong> unidades disponibles</span>
+</p>
 
 <!-- Tabla -->
 <div class="card">
-    <div class="card-body p-0">
-        <table class="table table-hover datatable">
+    <div class="card-body p-0 table-responsive">
+        <table class="table table-hover">
             <thead>
                 <tr>
                     <th>Perfume</th>
@@ -78,6 +42,7 @@
                         <strong>{{ p.perfume.nombre }}</strong>
                         <br>
                         <small class="text-muted">{{ p.perfume.marca }}</small>
+                        {% if not p.activo %}<span class="badge bg-dark">Inactiva</span>{% endif %}
                         <span class="badge {% if p.tipo == 'original' %}bg-success{% elif p.tipo == 'decant' %}bg-info{% elif p.tipo == 'set' %}bg-warning{% else %}bg-secondary{% endif %}">
                             {{ p.get_tipo_display }}
                         </span>
@@ -85,7 +50,7 @@
                     <td>{{ p.volumen_ml }} ml</td>
                     <td><strong>${{ p.precio }}</strong></td>
                     <td>
-                        {% with d=p.stock_disponible %}
+                        {% with d=p.unidades %}
                         <span class="badge {% if d > 0 %}bg-success{% else %}bg-danger{% endif %}">{{ d }}</span>
                         {% endwith %}
                         <small class="text-muted d-block">
@@ -106,7 +71,7 @@
                 <tr>
                     <td colspan="5" class="text-center text-muted py-4">
                         <i class="fas fa-inbox fa-2x d-block mb-2"></i>
-                        No hay presentaciones registradas
+                        No hay presentaciones con este filtro
                     </td>
                 </tr>
                 {% endfor %}
@@ -114,4 +79,6 @@
         </table>
     </div>
 </div>
+
+{% include 'filtros/paginacion.html' with pagina=presentaciones %}
 {% endblock %}

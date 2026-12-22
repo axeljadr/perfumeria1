@@ -1,174 +1,86 @@
 {% extends 'contabilidad/base_contabilidad.html' %}
 
-{% block page_title %}Gestión de Compras{% endblock %}
+{% block page_title %}Compras{% endblock %}
+
+{% block acciones %}
+<a href="{% url 'contabilidad:compra_create' %}" class="btn btn-primary btn-sm"><i class="fas fa-plus" aria-hidden="true"></i><span class="d-none d-sm-inline">Nueva compra</span></a>
+{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><i class="fas fa-shopping-cart"></i> Compras</h2>
-    <div>
-        <a href="{% url 'contabilidad:compra_create' %}" class="btn btn-primary">
-            <i class="fas fa-plus"></i> Nueva Compra
-        </a>
+<section class="kpis" aria-label="Resumen de compras">
+    <div class="kpi">
+        <p class="kpi-etiqueta">Compras</p>
+        <p class="kpi-valor">{{ total_compras }}</p>
     </div>
-</div>
+    <div class="kpi">
+        <p class="kpi-etiqueta">Piezas</p>
+        <p class="kpi-valor">{{ total_piezas }}</p>
+    </div>
+    <div class="kpi">
+        <p class="kpi-etiqueta">Invertido</p>
+        <p class="kpi-valor">${{ total_invertido|floatformat:"2g" }}</p>
+    </div>
+    <a class="kpi text-decoration-none text-reset" href="?estado=en_proceso">
+        <p class="kpi-etiqueta">En proceso</p>
+        <p class="kpi-valor">{{ compras_pendientes }}</p>
+    </a>
+</section>
 
-<!-- Filtros -->
-<div class="card mb-4">
-    <div class="card-body">
-        <form method="GET" class="row g-3">
-            <div class="col-md-3">
-                <label class="form-label">Estado</label>
-                <select name="estado" class="form-select">
-                    <option value="">Todos</option>
-                    <option value="en_proceso" {% if request.GET.estado == 'en_proceso' %}selected{% endif %}>En Proceso</option>
-                    <option value="completada" {% if request.GET.estado == 'completada' %}selected{% endif %}>Completada</option>
-                    <option value="cancelada" {% if request.GET.estado == 'cancelada' %}selected{% endif %}>Cancelada</option>
-                </select>
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">Perfume</label>
-                <select name="perfume" class="form-select">
-                    <option value="">Todos</option>
-                    {% for perfume in perfumes %}
-                    <option value="{{ perfume.id }}" {% if request.GET.perfume == perfume.id|stringformat:'s' %}selected{% endif %}>
-                        {{ perfume.nombre }}
-                    </option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">Fecha inicio</label>
-                <input type="date" name="fecha_inicio" class="form-control" value="{{ request.GET.fecha_inicio }}">
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">Fecha fin</label>
-                <input type="date" name="fecha_fin" class="form-control" value="{{ request.GET.fecha_fin }}">
-            </div>
-            <div class="col-md-2 d-flex align-items-end">
-                <button type="submit" class="btn btn-secondary w-100">
-                    <i class="fas fa-search"></i> Filtrar
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
+{% include 'filtros/panel.html' %}
 
-<!-- Resumen -->
-<div class="row mb-4">
-    <div class="col-md-4">
-        <div class="card card-stats border-primary">
-            <div class="card-body">
-                <div class="d-flex justify-content-between">
-                    <div>
-                        <h6 class="text-muted">Total Compras</h6>
-                        <h3>{{ total_compras }}</h3>
-                    </div>
-                    <div class="stat-icon text-primary">
-                        <i class="fas fa-shopping-cart"></i>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card card-stats border-success">
-            <div class="card-body">
-                <div class="d-flex justify-content-between">
-                    <div>
-                        <h6 class="text-muted">Total Invertido</h6>
-                        <h3>${{ total_invertido|floatformat:2 }}</h3>
-                    </div>
-                    <div class="stat-icon text-success">
-                        <i class="fas fa-money-bill-wave"></i>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card card-stats border-warning">
-            <div class="card-body">
-                <div class="d-flex justify-content-between">
-                    <div>
-                        <h6 class="text-muted">Pendientes</h6>
-                        <h3>{{ compras_pendientes|default:"0" }}</h3>
-                    </div>
-                    <div class="stat-icon text-warning">
-                        <i class="fas fa-clock"></i>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Tabla -->
 <div class="card">
-    <div class="card-body p-0">
-        <table class="table table-hover datatable">
+    {% if compras %}
+    <div class="table-responsive">
+        <table class="table table-hover tabla--tarjetas">
             <thead>
                 <tr>
-                    <th>ID</th>
                     <th>Perfume</th>
                     <th>Proveedor</th>
-                    <th>Cantidad</th>
-                    <th>Precio Unit.</th>
-                    <th>Costo Total</th>
+                    <th class="text-end">Cant.</th>
+                    <th class="text-end">Costo total</th>
                     <th>Fecha</th>
                     <th>Estado</th>
-                    <th>Acciones</th>
+                    <th><span class="visually-hidden">Acciones</span></th>
                 </tr>
             </thead>
             <tbody>
                 {% for compra in compras %}
                 <tr>
-                    <td>#{{ compra.id }}</td>
-                    <td>
-                        <strong>{{ compra.perfume.nombre }}</strong>
-                        <br>
-                        <small class="text-muted">{{ compra.perfume.marca }}</small>
+                    <td class="td-principal">
+                        <div>
+                            {{ compra.perfume.nombre }}
+                            <div class="small fw-normal text-secondary">{{ compra.perfume.marca }} · #{{ compra.id }}</div>
+                        </div>
                     </td>
-                    <td>{{ compra.proveedor|default:"-" }}</td>
-                    <td>{{ compra.cantidad_comprada }}</td>
-                    <td>${{ compra.precio_unitario }}</td>
-                    <td><strong>${{ compra.costo_total|floatformat:2 }}</strong></td>
-                    <td>{{ compra.fecha_compra|date:"d/m/Y" }}</td>
-                    <td>
-                        {% if compra.estado == 'completada' %}
-                            <span class="badge bg-success">
-                                <i class="fas fa-check-circle"></i> Completada
-                            </span>
-                        {% elif compra.estado == 'en_proceso' %}
-                            <span class="badge bg-warning text-dark">
-                                <i class="fas fa-spinner"></i> En Proceso
-                            </span>
-                        {% else %}
-                            <span class="badge bg-danger">
-                                <i class="fas fa-times-circle"></i> Cancelada
-                            </span>
-                        {% endif %}
+                    <td data-label="Proveedor">{{ compra.proveedor|default:"—" }}</td>
+                    <td data-label="Cantidad" class="text-end num">{{ compra.cantidad_comprada }} × ${{ compra.precio_unitario|floatformat:"2g" }}</td>
+                    <td data-label="Costo total" class="text-end num"><strong>${{ compra.costo_total|floatformat:"2g" }}</strong></td>
+                    <td data-label="Fecha" class="text-nowrap">{{ compra.fecha_compra|date:"d M Y" }}</td>
+                    <td data-label="Estado">
+                        {% if compra.estado == 'completada' %}<span class="badge text-bg-success">Completada</span>
+                        {% elif compra.estado == 'en_proceso' %}<span class="badge text-bg-warning">En proceso</span>
+                        {% else %}<span class="badge text-bg-secondary">Cancelada</span>{% endif %}
                     </td>
-                    <td>
-                        <a href="{% url 'contabilidad:compra_detail' compra.pk %}" class="btn btn-sm btn-outline-primary" title="Ver">
-                            <i class="fas fa-eye"></i>
-                        </a>
+                    <td class="text-end text-nowrap">
                         {% if compra.estado == 'en_proceso' %}
-                            <a href="{% url 'contabilidad:compra_delete' compra.pk %}" class="btn btn-sm btn-danger" title="Eliminar">
-                                <i class="fas fa-trash"></i>
-                            </a>
+                        <a href="{% url 'contabilidad:compra_detail' compra.pk %}" class="btn btn-sm btn-primary">Procesar</a>
+                        <a href="{% url 'contabilidad:compra_delete' compra.pk %}" class="btn btn-sm btn-outline-danger" title="Eliminar" aria-label="Eliminar compra {{ compra.id }}"><i class="fas fa-trash" aria-hidden="true"></i></a>
+                        {% else %}
+                        <a href="{% url 'contabilidad:compra_detail' compra.pk %}" class="btn btn-sm btn-outline-secondary">Ver</a>
                         {% endif %}
-                    </td>
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="9" class="text-center text-muted py-4">
-                        <i class="fas fa-inbox fa-2x d-block mb-2"></i>
-                        No hay compras registradas
                     </td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
+    {% else %}
+    <div class="card-body text-center text-secondary py-5">
+        <p>No hay compras con este filtro.</p>
+        <a href="{% url 'contabilidad:compra_create' %}" class="btn btn-primary btn-sm"><i class="fas fa-plus" aria-hidden="true"></i> Registrar compra</a>
+    </div>
+    {% endif %}
 </div>
+
+{% include 'filtros/paginacion.html' with pagina=compras %}
 {% endblock %}

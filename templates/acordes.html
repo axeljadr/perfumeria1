@@ -24,22 +24,23 @@
                     {{ form.nombre }}
                     {{ form.nombre.errors }}
                 </div>
-                <button type="submit" class="btn-primary">Agregar</button>
+                <button type="submit" class="btn btn--primario">Agregar</button>
             </form>
         </div>
 
         <div class="gestion-lista">
-            <h3>Acordes registrados ({{ acordes.count }})</h3>
+            <h3>Acordes ({{ acordes.count }})</h3>
+            {% include 'filtros/panel.html' %}
             {% for acorde in acordes %}
             <div class="gestion-item">
-                <span>{{ acorde.nombre }}</span>
+                <span>{{ acorde.nombre }} <small class="texto-suave">· {{ acorde.total_perfumes }} perfume{{ acorde.total_perfumes|pluralize }}</small></span>
                 <div class="item-acciones">
                     <a href="{% url 'acorde_editar' acorde.pk %}">Editar</a>
                     <a href="{% url 'acorde_eliminar' acorde.pk %}" class="accion-eliminar">Eliminar</a>
                 </div>
             </div>
             {% empty %}
-            <p class="sin-resultados">No hay acordes registrados.</p>
+            <p class="sin-resultados">Sin resultados con estos filtros.</p>
             {% endfor %}
         </div>
 

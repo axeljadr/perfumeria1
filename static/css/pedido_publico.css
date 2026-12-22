@@ -1,0 +1,152 @@
+/* ==========================================================================
+   PEDIDO PÚBLICO (lo que ve el cliente desde su QR). Tokens en tokens.css;
+   perfil olfativo, etiquetas y diálogo se reutilizan de detalle.css.
+   ========================================================================== */
+
+.pedido-pub { max-width: 1040px; }
+.pedido-pub-datos { margin: 0; }
+.pedido-pub .card h2 { margin-bottom: var(--e-3); }
+
+/* ---------- Avance ---------- */
+.pedido-pub-avance {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--e-2);
+    margin: 0 0 var(--e-5);
+    padding: 0;
+    list-style: none;
+}
+
+.pedido-pub-avance li {
+    padding-top: var(--e-2);
+    border-top: 3px solid var(--c-borde-fuerte);
+    color: var(--c-texto-suave);
+    font-size: var(--t-xs);
+    line-height: 1.35;
+}
+
+.pedido-pub-avance .hecho {
+    border-color: var(--c-dorado);
+    color: var(--c-texto);
+    font-weight: 600;
+}
+
+/* ---------- Columnas ---------- */
+.pedido-pub-columnas,
+.pedido-pub-lateral {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--e-4);
+}
+
+.pedido-pub-lateral p { margin: 0; }
+
+/* ---------- Productos ---------- */
+.pedido-pub-lista { margin: 0; padding: 0; list-style: none; }
+
+.pedido-pub-item {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr) auto;
+    gap: var(--e-3);
+    padding: var(--e-4) 0;
+    border-top: 1px solid var(--c-borde);
+}
+
+.pedido-pub-item:last-child { padding-bottom: 0; }
+
+.pedido-pub-foto {
+    display: grid;
+    place-items: center;
+    width: 72px;
+    height: 90px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-md);
+    overflow: hidden;
+    background: var(--c-fondo-alt);
+    color: var(--c-texto-tenue);
+    font-family: var(--f-serif);
+    font-size: 2rem;
+}
+
+button.pedido-pub-foto { cursor: zoom-in; }
+.pedido-pub-foto img { width: 100%; height: 100%; object-fit: cover; }
+
+.pedido-pub-info p { margin: 0; }
+.pedido-pub-info h3 { margin: 0; font-size: 1.3rem; overflow-wrap: anywhere; }
+.pedido-pub-info h3 a { color: inherit; text-decoration-color: var(--c-dorado); text-decoration-thickness: 1px; }
+.pedido-pub-info .badge { margin-top: var(--e-1); }
+
+.pedido-pub-precio { display: grid; align-content: start; text-align: right; }
+.pedido-pub-precio .texto-suave { font-size: var(--t-xs); }
+
+.pedido-pub-perfil { grid-column: 1 / -1; }
+
+.pedido-pub-perfil summary {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--e-2);
+    min-height: 44px;
+    font-size: var(--t-sm);
+    font-weight: 500;
+    cursor: pointer;
+    list-style: none;
+}
+
+.pedido-pub-perfil summary::-webkit-details-marker { display: none; }
+.pedido-pub-perfil summary::after { content: "+"; color: var(--c-dorado); font-size: 1.2rem; }
+.pedido-pub-perfil[open] summary::after { content: "–"; }
+.pedido-pub-perfil > p:first-of-type { margin-top: 0; }
+.pedido-pub-perfil .perfil-olfativo { margin: var(--e-3) 0; }
+.pedido-pub-perfil .perfil-item { background: var(--c-fondo); }
+.pedido-pub-perfil .detalle-etiqueta { margin-top: var(--e-3); }
+
+.pedido-pub-tags { display: flex; flex-wrap: wrap; gap: var(--e-2); }
+.pedido-pub-tags .tag-color { min-height: 32px; padding: 2px var(--e-3); border-width: 2px; font-size: var(--t-xs); }
+
+/* ---------- Pago ---------- */
+.pedido-pub-pago { margin: 0; }
+
+.pedido-pub-pago div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--e-3);
+    padding: var(--e-2) 0;
+    font-size: var(--t-sm);
+}
+
+.pedido-pub-pago dd { margin: 0; font-weight: 500; }
+.pedido-pub-pago dt { color: var(--c-texto-suave); }
+
+.pedido-pub-pago .saldo { margin-top: var(--e-2); padding-top: var(--e-3); border-top: 1px solid var(--c-borde); }
+.pedido-pub-pago .saldo dt { color: var(--c-texto); font-weight: 600; }
+.pedido-pub-pago .saldo dd { font-size: 1.35rem; font-weight: 600; }
+.pedido-pub-pago .saldo.pagado dd { color: var(--c-verde); }
+
+/* ---------- Foto ampliada ---------- */
+.pedido-pub-dialogo { padding: 0; overflow: hidden; }
+.pedido-pub-dialogo img { display: block; width: 100%; max-height: 70vh; object-fit: contain; background: var(--c-fondo-alt); }
+
+.pedido-pub-dialogo-pie {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--e-3);
+    padding: var(--e-3) var(--e-4);
+}
+
+.pedido-pub-dialogo-pie p { margin: 0; font-weight: 500; }
+
+/* ---------- Escritorio ---------- */
+@media (min-width: 900px) {
+    .pedido-pub-columnas { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
+    .pedido-pub-lateral { position: sticky; top: calc(var(--alto-encabezado) + var(--e-4)); }
+}
+
+@media (max-width: 420px) {
+    .pedido-pub .card { padding: var(--e-4); }
+    .pedido-pub-item { grid-template-columns: 60px minmax(0, 1fr); }
+    .pedido-pub-foto { width: 60px; height: 76px; }
+    .pedido-pub-precio { grid-column: 2; display: flex; align-items: baseline; gap: var(--e-2); text-align: left; }
+}

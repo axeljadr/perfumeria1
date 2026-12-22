@@ -1,0 +1,9 @@
+Hola {{ pedido.nombre }},
+
+Tu pedido {{ pedido.folio }} va en camino.
+{% if envio and envio.guia %}{% if envio.paqueteria %}{{ envio.paqueteria|upper }} · {% endif %}Guía: {{ envio.guia }}
+{% if envio.url_rastreo %}Rastreo: {{ envio.url_rastreo }}{% endif %}{% endif %}
+
+Consulta tu pedido: {{ site_url }}{{ pedido.get_absolute_url }}
+
+Arabes en Reynosa

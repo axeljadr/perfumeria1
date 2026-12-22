@@ -1,23 +1,12 @@
 {% extends 'contabilidad/base_contabilidad.html' %}
 {% block page_title %}Historial de inventario{% endblock %}
 
+{% block acciones %}
+<a href="{% url 'contabilidad:inventario_list' %}" class="btn btn-outline-secondary btn-sm">Volver al inventario</a>
+{% endblock %}
+
 {% block content %}
-<form method="get" class="d-flex gap-2 flex-wrap mb-3">
-    <select name="inventario" class="form-select" style="width:280px">
-        <option value="">Todos los artículos</option>
-        {% for i in inventarios %}
-        <option value="{{ i.pk }}" {% if inv_id == i.pk|stringformat:"s" %}selected{% endif %}>{{ i.nombre }}</option>
-        {% endfor %}
-    </select>
-    <select name="motivo" class="form-select" style="width:200px">
-        <option value="">Todos los motivos</option>
-        {% for m in motivos %}
-        <option value="{{ m }}" {% if motivo == m %}selected{% endif %}>{{ m }}</option>
-        {% endfor %}
-    </select>
-    <button class="btn btn-outline-secondary"><i class="fas fa-search"></i> Filtrar</button>
-    <a href="{% url 'contabilidad:inventario_list' %}" class="btn btn-secondary ms-auto">Volver</a>
-</form>
+{% include 'filtros/panel.html' %}
 
 <div class="card">
     <div class="table-responsive">
@@ -62,11 +51,5 @@
     </div>
 </div>
 
-{% if page.has_other_pages %}
-<nav class="mt-3"><ul class="pagination">
-    {% if page.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ page.previous_page_number }}&inventario={{ inv_id }}&motivo={{ motivo }}">«</a></li>{% endif %}
-    <li class="page-item disabled"><span class="page-link">{{ page.number }} / {{ page.paginator.num_pages }}</span></li>
-    {% if page.has_next %}<li class="page-item"><a class="page-link" href="?page={{ page.next_page_number }}&inventario={{ inv_id }}&motivo={{ motivo }}">»</a></li>{% endif %}
-</ul></nav>
-{% endif %}
+{% include 'filtros/paginacion.html' with pagina=page %}
 {% endblock %}

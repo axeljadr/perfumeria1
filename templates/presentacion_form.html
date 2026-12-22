@@ -41,10 +41,10 @@
             </div>
         </div>
         <div class="form-actions">
-            <button type="submit" class="btn-primary">
+            <button type="submit" class="btn btn--primario">
                 {% if editando %}Guardar cambios{% else %}Agregar presentación{% endif %}
             </button>
-            <a href="{% url 'detalle_perfume' perfume.pk %}" class="btn-secondary">Cancelar</a>
+            <a href="{% url 'detalle_perfume' perfume.pk %}" class="btn btn--secundario">Cancelar</a>
         </div>
     </form>
 </section>

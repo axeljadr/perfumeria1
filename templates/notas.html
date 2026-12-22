@@ -27,25 +27,26 @@
                     <label>Imagen (opcional)</label>
                     {{ form.imagen }}
                 </div>
-                <button type="submit" class="btn-primary">Agregar</button>
+                <button type="submit" class="btn btn--primario">Agregar</button>
             </form>
         </div>
 
         <div class="gestion-lista">
-            <h3>Notas registradas ({{ notas.count }})</h3>
+            <h3>Notas ({{ notas.count }})</h3>
+            {% include 'filtros/panel.html' %}
             {% for nota in notas %}
             <div class="gestion-item">
                 {% if nota.imagen %}
                 <img src="{{ nota.imagen.url }}" alt="{{ nota.nombre }}" class="nota-thumb">
                 {% endif %}
-                <span>{{ nota.nombre }}</span>
+                <span>{{ nota.nombre }} <small class="texto-suave">· {{ nota.total_perfumes }} perfume{{ nota.total_perfumes|pluralize }}</small></span>
                 <div class="item-acciones">
                     <a href="{% url 'nota_editar' nota.pk %}">Editar</a>
                     <a href="{% url 'nota_eliminar' nota.pk %}" class="accion-eliminar">Eliminar</a>
                 </div>
             </div>
             {% empty %}
-            <p class="sin-resultados">No hay notas registradas.</p>
+            <p class="sin-resultados">Sin resultados con estos filtros.</p>
             {% endfor %}
         </div>
 

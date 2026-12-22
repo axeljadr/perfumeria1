@@ -1,0 +1,9 @@
+{% extends 'tienda/emails/_layout.html' %}
+{% block cuerpo %}
+<p>Hola {{ pedido.nombre }},</p>
+<p>Tu pedido <strong>{{ pedido.folio }}</strong> va en camino.</p>
+{% if envio and envio.guia %}
+<p>{% if envio.paqueteria %}{{ envio.paqueteria|upper }} · {% endif %}Guía: <strong>{{ envio.guia }}</strong>
+{% if envio.url_rastreo %}<br><a href="{{ envio.url_rastreo }}">Rastrear mi envío</a>{% endif %}</p>
+{% endif %}
+{% endblock %}

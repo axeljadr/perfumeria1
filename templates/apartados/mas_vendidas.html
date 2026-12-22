@@ -3,39 +3,7 @@
 {% block page_title %}Presentaciones más vendidas{% endblock %}
 
 {% block content %}
-<div class="card mb-3">
-  <div class="card-body">
-    <form method="get" class="row g-2 align-items-end">
-      <div class="col-md-3">
-        <label class="form-label">Desde</label>
-        <input type="date" name="fecha_inicio" value="{{ fecha_inicio|date:'Y-m-d' }}" class="form-control">
-      </div>
-      <div class="col-md-3">
-        <label class="form-label">Hasta</label>
-        <input type="date" name="fecha_fin" value="{{ fecha_fin|date:'Y-m-d' }}" class="form-control">
-      </div>
-      <div class="col-md-2">
-        <label class="form-label">Tipo</label>
-        <select name="tipo" class="form-select">
-          <option value="">Todos</option>
-          {% for v, l in tipos %}
-            <option value="{{ v }}" {% if tipo == v %}selected{% endif %}>{{ l }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="col-md-2">
-        <div class="form-check">
-          <input class="form-check-input" type="checkbox" name="incluir_abiertos" value="1"
-                 id="inc" {% if incluir_abiertos %}checked{% endif %}>
-          <label class="form-check-label" for="inc">Incluir abiertos</label>
-        </div>
-      </div>
-      <div class="col-md-2">
-        <button class="btn btn-primary w-100"><i class="fas fa-filter"></i> Filtrar</button>
-      </div>
-    </form>
-  </div>
-</div>
+{% include 'filtros/panel.html' %}
 
 <div class="card">
   <div class="card-header d-flex justify-content-between">

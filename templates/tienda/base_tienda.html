@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+
+{% block extra_css %}
+<meta name="robots" content="{% block robots %}noindex{% endblock %}">
+{% endblock %}
+
+{% block content %}
+<div class="tienda">
+    {% block tienda %}{% endblock %}
+</div>
+{% endblock %}

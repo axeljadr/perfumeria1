@@ -1,0 +1,19 @@
+{% extends 'tienda/base_tienda.html' %}
+{% block robots %}index, follow{% endblock %}
+{% block title %}{{ titulo }} — Arabes en Reynosa{% endblock %}
+
+{% block tienda %}
+<nav class="t-legal-nav" aria-label="Políticas">
+    {% for clave, nombre in paginas.items %}
+    <a href="{% url 'tienda:legal' clave %}"{% if clave == actual %} aria-current="page"{% endif %}>{{ nombre }}</a>
+    {% endfor %}
+</nav>
+{% if request.user.is_staff %}
+<div class="t-aviso t-aviso--warning">Borrador (solo lo ve el staff): revisa este texto y completa lo que aparece entre [corchetes] antes de abrir la tienda.</div>
+{% endif %}
+<article class="t-legal">
+    <h1>{{ titulo }}</h1>
+    <p class="t-muted">Última actualización: [fecha]</p>
+    {% block legal %}{% endblock %}
+</article>
+{% endblock %}

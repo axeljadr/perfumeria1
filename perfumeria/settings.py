@@ -63,13 +63,14 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
-    'cloudinary_storage',
+    "cloudinary_storage",
     "django.contrib.staticfiles",
-    'cloudinary',
-    'catalogo',  
-    'contabilidad',  
-    'apartados',  
-    'rest_framework',
+    "cloudinary",
+    "catalogo",
+    "contabilidad",
+    "apartados",
+    "tienda",
+    "rest_framework",
 ]
 
 MIDDLEWARE = [
@@ -122,7 +123,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 
 
-LANGUAGE_CODE = "es-us"
+LANGUAGE_CODE = "es-mx"  # formato mexicano: $1,234.50
 TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
@@ -130,6 +131,31 @@ STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATICFILES_DIRS = [BASE_DIR / 'static']
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+TEMPLATES[0]["OPTIONS"]["context_processors"] += [
+    "tienda.context_processors.carrito",   # contador del carrito en la navbar
+]
+
+# Tienda en línea (todas se pueden poner solo en el .env / Render)
+SITE_URL = os.getenv("SITE_URL", "https://arabesenreynosa.onrender.com")
+MP_ACCESS_TOKEN = os.getenv("MP_ACCESS_TOKEN")
+MP_WEBHOOK_SECRET = os.getenv("MP_WEBHOOK_SECRET")
+ENVIA_API_KEY = os.getenv("ENVIA_API_KEY")
+TIENDA_EMAIL_STAFF = os.getenv("TIENDA_EMAIL_STAFF", "")
+MP_SANDBOX = os.getenv("MP_SANDBOX", "False")
+ENVIA_SANDBOX = os.getenv("ENVIA_SANDBOX", "True")
+
+# Correo (ejemplo SMTP; Brevo, Resend o Gmail con contraseña de aplicación)
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_HOST = os.getenv("EMAIL_HOST", "")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = True
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "Arabes en Reynosa <no-reply@tudominio.com>")
+
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 30   # el carrito dura 30 días
+
 
 
 if not DEBUG:

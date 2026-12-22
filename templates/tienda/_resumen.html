@@ -1,0 +1,15 @@
+{# Resumen lateral del checkout. Espera: lineas, subtotal. #}
+<aside class="t-card t-resumen" aria-label="Resumen del pedido">
+    <h3>Tu pedido</h3>
+    {% for l in lineas %}
+    <div class="t-resumen-fila">
+        <span>{{ l.cantidad }} × {{ l.presentacion.perfume.nombre }} <span class="t-muted">{{ l.presentacion.get_tipo_display }} {{ l.presentacion.volumen_ml }} ml</span></span>
+        <span class="t-num">${{ l.subtotal|floatformat:2 }}</span>
+    </div>
+    {% endfor %}
+    <div class="t-resumen-fila t-resumen-total">
+        <span>Subtotal</span>
+        <span class="t-num">${{ subtotal|floatformat:2 }}</span>
+    </div>
+    <p class="t-muted"><a href="{% url 'tienda:carrito' %}">Editar carrito</a></p>
+</aside>

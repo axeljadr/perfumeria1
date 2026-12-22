@@ -1,0 +1,139 @@
+{% extends 'tienda/base_tienda.html' %}
+{% block title %}{{ pedido.folio }} — Panel{% endblock %}
+
+{% block tienda %}
+<p><a class="t-muted" href="{% url 'tienda:panel_lista' %}">← Pedidos web</a></p>
+<h1>{{ pedido.folio }} <span class="t-badge t-badge--{{ pedido.estado }}">{{ pedido.get_estado_display }}</span></h1>
+<p class="t-muted">Creado {{ pedido.creado_en|date:"d/m/Y H:i" }}{% if pedido.pagado_en %} · Pagado {{ pedido.pagado_en|date:"d/m/Y H:i" }}{% endif %} · <a href="{{ pedido.get_absolute_url }}" target="_blank" rel="noopener">Ver página del cliente</a></p>
+
+{% if pedido.requiere_reembolso %}
+<div class="t-aviso t-aviso--error">Este pedido requiere atención (pago duplicado, monto incorrecto o sin existencia). Revisa la nota y reembolsa si corresponde.</div>
+{% endif %}
+
+<div class="t-layout">
+    <section style="display:grid;gap:1.5rem">
+        <div class="t-card t-tabla-scroll">
+            <h3>Productos</h3>
+            <table class="t-tabla">
+                <tbody>
+                    {% for item in pedido.items.all %}
+                    <tr>
+                        <td>{{ item.descripcion }}</td>
+                        <td class="derecha t-num">{{ item.cantidad }} × ${{ item.precio_unitario|floatformat:2 }}</td>
+                        <td class="derecha t-num">${{ item.subtotal|floatformat:2 }}</td>
+                    </tr>
+                    {% endfor %}
+                    <tr>
+                        <td colspan="2">Envío: {{ pedido.get_metodo_envio_display }} {% if pedido.paqueteria %}({{ pedido.paqueteria|upper }} {{ pedido.servicio_envio }}){% endif %}<br>
+                            <span class="t-muted">Cotizado: ${{ pedido.costo_envio_cotizado|floatformat:2 }}</span></td>
+                        <td class="derecha t-num">${{ pedido.costo_envio|floatformat:2 }}</td>
+                    </tr>
+                    <tr><th colspan="2">Total</th><th class="derecha t-num">${{ pedido.total|floatformat:2 }}</th></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="t-card">
+            <h3>Cliente y entrega</h3>
+            <p><strong>{{ pedido.nombre }}</strong><br>
+                <a href="mailto:{{ pedido.email }}">{{ pedido.email }}</a> ·
+                <a href="https://wa.me/52{{ pedido.telefono }}" target="_blank" rel="noopener">{{ pedido.telefono }}</a></p>
+            <p>{{ pedido.direccion_completa }}</p>
+            {% if pedido.referencias %}<p class="t-muted">Ref.: {{ pedido.referencias }}</p>{% endif %}
+        </div>
+
+        <div class="t-card t-tabla-scroll">
+            <h3>Pagos (Mercado Pago)</h3>
+            <table class="t-tabla">
+                <thead><tr><th>ID</th><th>Estado</th><th>Método</th><th class="derecha">Monto</th><th class="derecha">Comisión</th></tr></thead>
+                <tbody>
+                    {% for pago in pedido.pagos.all %}
+                    <tr>
+                        <td class="t-num">{{ pago.mp_payment_id }}</td>
+                        <td>{{ pago.estado_mp }}{% if pago.estado_detalle %}<br><span class="t-muted">{{ pago.estado_detalle }}</span>{% endif %}{% if pago.reembolsado %}<br><span class="t-badge t-badge--reembolsado">Reembolsado</span>{% endif %}</td>
+                        <td>{{ pago.metodo }}</td>
+                        <td class="derecha t-num">${{ pago.monto|floatformat:2 }}</td>
+                        <td class="derecha t-num">${{ pago.comision|floatformat:2 }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="5" class="t-muted">Aún no llega ningún pago.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <form method="post" action="{% url 'tienda:panel_accion' pedido.pk %}" style="margin-top:1rem">
+                {% csrf_token %}<input type="hidden" name="accion" value="sincronizar_pago">
+                <button class="t-btn t-btn--claro t-btn--chico" type="submit">Sincronizar con Mercado Pago</button>
+            </form>
+        </div>
+
+        {% if envio %}
+        <div class="t-card">
+            <h3>Envío</h3>
+            <p>{{ envio.paqueteria|upper }} · Guía <strong>{{ envio.guia }}</strong> · Costo ${{ envio.costo_real|floatformat:2 }}</p>
+            <p>
+                {% if envio.url_etiqueta %}<a class="t-btn t-btn--chico" href="{{ envio.url_etiqueta }}" target="_blank" rel="noopener">Descargar etiqueta</a>{% endif %}
+                {% if envio.url_rastreo %}<a class="t-btn t-btn--claro t-btn--chico" href="{{ envio.url_rastreo }}" target="_blank" rel="noopener">Rastreo</a>{% endif %}
+            </p>
+        </div>
+        {% endif %}
+
+        <div class="t-card">
+            <h3>Nota interna</h3>
+            <form method="post" action="{% url 'tienda:panel_accion' pedido.pk %}">
+                {% csrf_token %}<input type="hidden" name="accion" value="nota">
+                <div class="t-campo"><textarea name="nota_staff" rows="4" aria-label="Nota interna">{{ pedido.nota_staff }}</textarea></div>
+                <button class="t-btn t-btn--claro t-btn--chico" type="submit" style="margin-top:.5rem">Guardar nota</button>
+            </form>
+        </div>
+    </section>
+
+    <aside class="t-card t-resumen t-acciones" aria-label="Acciones">
+        <h3>Acciones</h3>
+
+        {% for destino, nombre in transiciones %}
+        <form method="post" action="{% url 'tienda:panel_accion' pedido.pk %}">
+            {% csrf_token %}<input type="hidden" name="accion" value="estado"><input type="hidden" name="estado" value="{{ destino }}">
+            <button class="t-btn t-btn--bloque {% if destino != 'preparando' %}t-btn--claro{% endif %}" type="submit">Marcar como {{ nombre|lower }}</button>
+        </form>
+        {% endfor %}
+
+        {% if pedido.estado == "pagado" or pedido.estado == "preparando" %}
+            {% if pedido.metodo_envio == "paqueteria" and pedido.paqueteria %}
+            <form method="post" action="{% url 'tienda:panel_accion' pedido.pk %}" onsubmit="return confirm('Se comprará la guía en Envia.com con cargo a tu saldo. ¿Continuar?')">
+                {% csrf_token %}<input type="hidden" name="accion" value="generar_guia">
+                <button class="t-btn t-btn--bloque" type="submit">Generar guía ({{ pedido.paqueteria|upper }})</button>
+            </form>
+            {% endif %}
+            <details>
+                <summary class="t-muted">Registrar guía / entrega manual</summary>
+                <form method="post" action="{% url 'tienda:panel_accion' pedido.pk %}" style="margin-top:.75rem;display:grid;gap:.6rem">
+                    {% csrf_token %}<input type="hidden" name="accion" value="guia_manual">
+                    {% for field in guia_form %}<div class="t-campo">{{ field.label_tag }}{{ field }}</div>{% endfor %}
+                    <button class="t-btn t-btn--claro t-btn--bloque" type="submit">Marcar enviado</button>
+                </form>
+            </details>
+        {% endif %}
+
+        {% if pedido.estado == "sin_stock" %}
+        <form method="post" action="{% url 'tienda:panel_accion' pedido.pk %}">
+            {% csrf_token %}<input type="hidden" name="accion" value="reintentar_stock">
+            <button class="t-btn t-btn--bloque" type="submit">Ya hay existencia: descontar</button>
+        </form>
+        {% endif %}
+
+        {% if pedido.estado == "pendiente_pago" %}
+        <form method="post" action="{% url 'tienda:panel_accion' pedido.pk %}" onsubmit="return confirm('¿Cancelar el pedido y liberar la existencia?')">
+            {% csrf_token %}<input type="hidden" name="accion" value="cancelar">
+            <button class="t-btn t-btn--claro t-btn--bloque" type="submit">Cancelar pedido</button>
+        </form>
+        {% endif %}
+
+        {% if pedido.esta_pagado and pedido.estado != "enviado" and pedido.estado != "entregado" or pedido.requiere_reembolso %}
+        <form method="post" action="{% url 'tienda:panel_accion' pedido.pk %}" onsubmit="return confirm('Se reembolsará el total en Mercado Pago y se regresará el inventario. ¿Continuar?')">
+            {% csrf_token %}<input type="hidden" name="accion" value="reembolsar">
+            <button class="t-btn t-btn--peligro t-btn--bloque" type="submit">Reembolsar</button>
+        </form>
+        {% endif %}
+    </aside>
+</div>
+{% endblock %}

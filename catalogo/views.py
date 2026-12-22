@@ -1,9 +1,20 @@
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.admin.views.decorators import staff_member_required
-from django.db.models import Q, Case, When, Value, BooleanField
+from django.db.models import Q, Case, When, Value, BooleanField, Min, Prefetch, Count, Exists, F, OuterRef
 from .models import Perfume, FamiliaOlfativa, Acorde, Nota, Presentacion
 from .forms import PerfumeForm, FamiliaOlfativaForm, AcordeForm, NotaForm, PresentacionForm
-from contabilidad.servicios_inventario import ArticuloInventarioAmbiguo
+from contabilidad.servicios_inventario import ArticuloInventarioAmbiguo, unidades_disponibles
+from perfumeria.filtros import (
+    Busqueda,
+    ConjuntoFiltros,
+    Interruptor,
+    Opciones,
+    RangoNumero,
+    buscar,
+    filtro_marca,
+    opciones_modelo,
+    opciones_volumen,
+)
 from django.shortcuts import render
 from django.utils import timezone
 from datetime import timedelta
@@ -11,7 +22,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from urllib.parse import urlencode
 from django_ratelimit.decorators import ratelimit
 from django.urls import reverse
-from django.core.paginator import Paginator
+from django.views.decorators.csrf import ensure_csrf_cookie
 
 def obtener_ip_cliente(group, request):
     forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR', '')
@@ -20,67 +31,153 @@ def obtener_ip_cliente(group, request):
 
     return request.META.get('REMOTE_ADDR', '')
 
+CAMPOS_BUSQUEDA_PERFUME = ["nombre", "marca", "inspirado_en"]
+
+
+def _en_uso(modelo, perfumes):
+    """Familias, acordes o notas que tiene al menos un perfume del catálogo."""
+    return modelo.objects.filter(perfumes__in=perfumes).distinct()
+
+
+def _filtros_catalogo(request, hace_7_dias):
+    activos = Perfume.objects.filter(activo=True)
+    presentaciones = Presentacion.objects.filter(activo=True, perfume__activo=True)
+    tipos_en_uso = set(presentaciones.order_by().values_list("tipo", flat=True).distinct())
+    return ConjuntoFiltros(
+        request,
+        [
+            Busqueda(
+                campos=CAMPOS_BUSQUEDA_PERFUME
+                + ["descripcion", "familia_olfativa__nombre", "acordes__nombre", "notas__nombre"],
+                placeholder="Perfume, marca, nota o acorde",
+            ),
+            Opciones("genero", "Género", Perfume.GENERO_CHOICES, campo="genero", rapido=True),
+            filtro_marca(activos),
+            RangoNumero("precio", "Precio"),
+            Opciones(
+                "tipo",
+                "Presentación",
+                [(v, n) for v, n in Presentacion.TIPO_CHOICES if v in tipos_en_uso],
+            ),
+            Opciones("ml", "Tamaño", opciones_volumen(presentaciones)),
+            Opciones(
+                "disponibilidad",
+                "Disponibilidad",
+                [("existencia", "Entrega inmediata"), ("pedido", "Por pedido")],
+            ),
+            Opciones(
+                "familia",
+                "Familia olfativa",
+                opciones_modelo(_en_uso(FamiliaOlfativa, activos)),
+                campo="familia_olfativa",
+            ),
+            Opciones(
+                "acorde",
+                "Acordes",
+                opciones_modelo(_en_uso(Acorde, activos)),
+                campo="acordes",
+                permite_todas=True,
+            ),
+            Opciones(
+                "nota",
+                "Notas",
+                opciones_modelo(_en_uso(Nota, activos)),
+                campo="notas",
+                permite_todas=True,
+            ),
+            Opciones("longevidad", "Longevidad", Perfume.LONGEVIDAD_CHOICES, campo="longevidad"),
+            Opciones("estela", "Estela", Perfume.ESTELA_CHOICES, campo="estela"),
+            Opciones("uso", "Uso", Perfume.USO_CHOICES, campo="uso"),
+            Interruptor("nuevo", "Novedades (últimos 7 días)", Q(creado_en__gte=hace_7_dias)),
+        ],
+        ordenes=[
+            ("-creado_en", "Más nuevos", ["-creado_en", "-id"]),
+            ("creado_en", "Más antiguos", ["creado_en", "id"]),
+            ("precio_desde", "Precio: menor a mayor", [F("precio_desde").asc(nulls_last=True), "-id"]),
+            ("-precio_desde", "Precio: mayor a menor", [F("precio_desde").desc(nulls_last=True), "-id"]),
+            ("nombre", "Nombre A–Z", ["nombre", "-id"]),
+            ("-nombre", "Nombre Z–A", ["-nombre", "-id"]),
+            ("marca", "Marca A–Z", ["marca", "nombre", "-id"]),
+            ("-marca", "Marca Z–A", ["-marca", "nombre", "-id"]),
+        ],
+    )
+
+
+def _filtrar_por_presentacion(perfumes, filtros):
+    """Tipo, tamaño, precio y existencia deben cumplirse en la MISMA presentación."""
+    tipos, tamanos = filtros["tipo"].valores, filtros["ml"].valores
+    precio = filtros["precio"]
+    disponibilidad = filtros["disponibilidad"].valores
+    if not (tipos or tamanos or precio.activo or len(disponibilidad) == 1):
+        return perfumes
+
+    candidatas = Presentacion.objects.filter(activo=True)
+    if tipos:
+        candidatas = candidatas.filter(tipo__in=tipos)
+    if tamanos:
+        candidatas = candidatas.filter(volumen_ml__in=tamanos)
+    if precio.activo:
+        candidatas = candidatas.filter(precio.condicion("precio"))
+    if len(disponibilidad) == 1:
+        unidades = unidades_disponibles(candidatas.select_related("inventario"))
+        con_existencia = [pk for pk, cantidad in unidades.items() if cantidad > 0]
+        if disponibilidad == ["existencia"]:
+            candidatas = candidatas.filter(pk__in=con_existencia)
+        else:
+            candidatas = candidatas.exclude(pk__in=con_existencia)
+    return perfumes.filter(Exists(candidatas.order_by().filter(perfume=OuterRef("pk"))))
+
+
+@ensure_csrf_cookie  # la vista rápida agrega al carrito por fetch
 @ratelimit(key=obtener_ip_cliente, rate='40/m', block=True)
 def catalogo(request):
-    # Obtener todos los perfumes activos
-    perfumes = Perfume.objects.filter(activo=True)
-    
-    # Calcular fecha límite
     hace_7_dias = timezone.now() - timedelta(days=7)
-    
-    # Añadir campo virtual es_nuevo usando annotate
-    perfumes = perfumes.annotate(
+    filtros = _filtros_catalogo(request, hace_7_dias)
+
+    # Perfumes activos con sus presentaciones activas en una sola consulta
+    perfumes = Perfume.objects.filter(activo=True).prefetch_related(
+        Prefetch(
+            "presentaciones",
+            queryset=Presentacion.objects.filter(activo=True).select_related("inventario"),
+            to_attr="presentaciones_activas",
+        )
+    ).annotate(
+        precio_desde=Min("presentaciones__precio", filter=Q(presentaciones__activo=True)),
         es_nuevo=Case(
             When(creado_en__gte=hace_7_dias, then=Value(True)),
             default=Value(False),
-            output_field=BooleanField()
-        )
+            output_field=BooleanField(),
+        ),
     )
-    
-    # Filtros
-    q = request.GET.get('q')
-    if q:
-        perfumes = perfumes.filter(nombre__icontains=q) | perfumes.filter(marca__icontains=q)
+    perfumes = _filtrar_por_presentacion(filtros.aplicar(perfumes), filtros)
+    page_obj = filtros.paginar(perfumes, 20)
 
-    # Orden (con desempate por id para que la paginación sea estable)
-    ORDENES_VALIDOS = {
-        "nombre",
-        "-nombre",
-        "marca",
-        "-marca",
-        "creado_en",
-        "-creado_en",
-    }
-    orden = request.GET.get("orden")
-    if orden in ORDENES_VALIDOS:
-        perfumes = perfumes.order_by(orden, "-id")
-    else:
-        perfumes = perfumes.order_by("-creado_en", "-id")
+    unidades = unidades_disponibles(
+        p for perfume in page_obj for p in perfume.presentaciones_activas
+    )
+    for perfume in page_obj:
+        perfume.foto_card = _foto(perfume, ancho=600, alto=750)
+        perfume.hay_disponible = any(unidades[p.pk] for p in perfume.presentaciones_activas)
 
-    # Paginación: 20 por página
-    paginator = Paginator(perfumes, 20)
-    page_obj = paginator.get_page(request.GET.get("page"))
+    return render(
+        request,
+        "catalogo.html",
+        {"perfumes": page_obj, "page_obj": page_obj, "filtros": filtros},
+    )
 
-    # Querystring sin "page" para conservar los filtros en los enlaces
-    params = request.GET.copy()
-    params.pop("page", None)
-
-    context = {
-        "perfumes": page_obj,
-        "page_obj": page_obj,
-        "querystring": params.urlencode(),
-        "generos": Perfume.GENERO_CHOICES,
-        "longevidad_opciones": Perfume.LONGEVIDAD_CHOICES,
-        "estela_opciones": Perfume.ESTELA_CHOICES,
-        "uso_opciones": Perfume.USO_CHOICES,
-    }
-
-    return render(request, "catalogo.html", context)
-
+@ensure_csrf_cookie
 @ratelimit(key=obtener_ip_cliente, rate='40/m', block=True)
 def detalle_perfume(request, pk):
-    perfume = get_object_or_404(Perfume, pk=pk, activo=True)
-    presentaciones = perfume.presentaciones.filter(activo=True)
+    perfume = get_object_or_404(
+        Perfume.objects.select_related("familia_olfativa").prefetch_related("acordes", "notas"),
+        pk=pk,
+        activo=True,
+    )
+    # volumen_ml es texto: se ordena numéricamente (5, 10, 100) y decants primero
+    presentaciones = sorted(
+        perfume.presentaciones.filter(activo=True).select_related("inventario"),
+        key=lambda p: (p.tipo != "decant", _ml(p)),
+    )
     presentaciones_admin = perfume.presentaciones.all().order_by('tipo', 'volumen_ml')
     return render(request, 'perfum_detail.html', {
         'perfume': perfume,
@@ -144,19 +241,19 @@ from django.http import JsonResponse
 @ratelimit(key=obtener_ip_cliente, rate='40/m', block=True)
 def buscar_familia(request):
     q = request.GET.get('q', '').strip()
-    resultados = FamiliaOlfativa.objects.filter(nombre__icontains=q).values('id', 'nombre')[:10]
+    resultados = buscar(FamiliaOlfativa.objects.order_by('nombre'), q, ['nombre']).values('id', 'nombre')[:10]
     return JsonResponse(list(resultados), safe=False)
 
 @ratelimit(key=obtener_ip_cliente, rate='40/m', block=True)
 def buscar_acorde(request):
     q = request.GET.get('q', '').strip()
-    resultados = Acorde.objects.filter(nombre__icontains=q).values('id', 'nombre')[:10]
+    resultados = buscar(Acorde.objects.order_by('nombre'), q, ['nombre']).values('id', 'nombre')[:10]
     return JsonResponse(list(resultados), safe=False)
 
 @ratelimit(key=obtener_ip_cliente, rate='40/m', block=True)
 def buscar_nota(request):
     q = request.GET.get('q', '').strip()
-    resultados = Nota.objects.filter(nombre__icontains=q).values('id', 'nombre')[:10]
+    resultados = buscar(Nota.objects.order_by('nombre'), q, ['nombre']).values('id', 'nombre')[:10]
     return JsonResponse(list(resultados), safe=False)
 
 @staff_member_required
@@ -187,9 +284,43 @@ def crear_nota(request):
     return JsonResponse({'error': 'Nombre requerido'}, status=400)
 # ── FAMILIAS OLFATIVAS ──────────────────────────────────────────
 
+def _filtros_clasificacion(request, extra=()):
+    """Familias, acordes y notas comparten búsqueda, uso y orden."""
+    return ConjuntoFiltros(
+        request,
+        [
+            Busqueda(campos=["nombre"], placeholder="Buscar por nombre"),
+            Opciones(
+                "uso",
+                "Uso en el catálogo",
+                [
+                    ("en_uso", "Con perfumes", Q(total_perfumes__gt=0)),
+                    ("sin_uso", "Sin perfumes", Q(total_perfumes=0)),
+                ],
+                rapido=True,
+            ),
+            *extra,
+        ],
+        ordenes=[
+            ("recientes", "Más recientes", ["-id"]),
+            ("nombre", "Nombre A–Z", ["nombre", "id"]),
+            ("-nombre", "Nombre Z–A", ["-nombre", "id"]),
+            ("mas_usadas", "Más usadas", ["-total_perfumes", "nombre"]),
+        ],
+    )
+
+
+def _filtro_imagen(campo):
+    sin_imagen = Q(**{campo: ""}) | Q(**{f"{campo}__isnull": True})
+    return Opciones(
+        "imagen", "Imagen", [("con", "Con imagen", ~sin_imagen), ("sin", "Sin imagen", sin_imagen)]
+    )
+
+
 @staff_member_required
 def familias_lista(request):
-    familias = FamiliaOlfativa.objects.all().order_by('-id')
+    filtros = _filtros_clasificacion(request, [_filtro_imagen('imagen_fondo')])
+    familias = filtros.aplicar(FamiliaOlfativa.objects.annotate(total_perfumes=Count('perfumes')))
     form = FamiliaOlfativaForm()
 
     if request.method == 'POST':
@@ -200,6 +331,7 @@ def familias_lista(request):
 
     return render(request, 'familias.html', {
         'familias': familias,
+        'filtros': filtros,
         'form': form,
     })
 
@@ -234,7 +366,8 @@ def familia_eliminar(request, pk):
 
 @staff_member_required
 def acordes_lista(request):
-    acordes = Acorde.objects.all().order_by('-id')
+    filtros = _filtros_clasificacion(request)
+    acordes = filtros.aplicar(Acorde.objects.annotate(total_perfumes=Count('perfumes')))
     form = AcordeForm()
 
     if request.method == 'POST':
@@ -245,6 +378,7 @@ def acordes_lista(request):
 
     return render(request, 'acordes.html', {
         'acordes': acordes,
+        'filtros': filtros,
         'form': form,
     })
 
@@ -279,7 +413,8 @@ def acorde_eliminar(request, pk):
 
 @staff_member_required
 def notas_lista(request):
-    notas = Nota.objects.all().order_by('-id')
+    filtros = _filtros_clasificacion(request, [_filtro_imagen('imagen')])
+    notas = filtros.aplicar(Nota.objects.annotate(total_perfumes=Count('perfumes')))
     form = NotaForm()
 
     if request.method == 'POST':
@@ -290,6 +425,7 @@ def notas_lista(request):
 
     return render(request, 'notas.html', {
         'notas': notas,
+        'filtros': filtros,
         'form': form,
     })
 
@@ -383,12 +519,13 @@ def presentacion_eliminar(request, pk):
         'cancelar_pk': perfume.pk,
     })
 
-def _foto(perfume):
+def _foto(perfume, ancho=120, alto=120):
     if not perfume.imagen_portada:
         return ""
     try:
         return perfume.imagen_portada.build_url(
-            width=120, height=120, crop="fill", quality="auto", fetch_format="auto"
+            width=ancho, height=alto, crop="fill", quality="auto", fetch_format="auto",
+            secure=True,
         )
     except Exception:
         return perfume.imagen_portada.url
@@ -403,10 +540,9 @@ def _ml(p):
  
 def api_buscar_perfumes(request):
     q = request.GET.get("q", "").strip()
-    qs = Perfume.objects.filter(activo=True).prefetch_related("presentaciones")
-    if q:
-        qs = qs.filter(Q(nombre__icontains=q) | Q(marca__icontains=q))
-    qs = qs.order_by("marca", "nombre")[:10]
+    qs = Perfume.objects.filter(activo=True).prefetch_related("presentaciones__inventario")
+    qs = buscar(qs, q, CAMPOS_BUSQUEDA_PERFUME).order_by("marca", "nombre")[:10]
+    unidades = unidades_disponibles(p for perfume in qs for p in perfume.presentaciones.all())
 
     resultados = []
     for perfume in qs:
@@ -418,7 +554,7 @@ def api_buscar_perfumes(request):
             "id": p.id,
             "ml": p.volumen_ml,
             "precio": float(p.precio),
-            "stock": p.stock,
+            "stock": unidades[p.pk],
             "tipo": p.get_tipo_display(),
         }
         decants = [serializar(p) for p in pres if p.tipo == 'decant']

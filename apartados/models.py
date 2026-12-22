@@ -100,6 +100,17 @@ class PedidoApartado(models.Model):
         super().save(*args, **kwargs)
 
     @property
+    def items_por_surtir(self):
+        """Líneas vigentes que todavía no se descuentan del inventario (no había existencia)."""
+        return self.items.filter(anulado=False, surtido=False)
+
+    @property
+    def pendiente_surtir(self):
+        if self.estado == "cancelado":
+            return False
+        return self.items_por_surtir.exists()
+
+    @property
     def total(self):
         return self.items.filter(anulado=False).aggregate(
             t=Sum(
@@ -154,6 +165,11 @@ class PedidoApartadoItem(models.Model):
         verbose_name='Precio al momento'
     )
     anulado = models.BooleanField(default=False)
+    surtido = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Ya se descontó del inventario. Si es falso, la línea está por surtir.",
+    )
 
     class Meta:
         verbose_name = 'Producto del pedido'

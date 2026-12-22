@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% block title %}Por surtir — Lista de compras{% endblock %}
+
+{% block content %}
+<div class="pagina">
+    <header class="pagina-encabezado">
+        <div>
+            <p class="sobretitulo">Pedidos</p>
+            <h1>Por surtir</h1>
+            <p class="texto-suave">
+                {% if grupos %}{{ grupos|length }} perfume{{ grupos|length|pluralize }} · {{ total_lineas }} producto{{ total_lineas|pluralize }} apartado{{ total_lineas|pluralize }} sin existencia
+                {% elif not hay_pendientes %}Lo que apartes sin existencia aparecerá aquí como lista de compras.{% endif %}
+            </p>
+        </div>
+        {% if hay_pendientes %}
+        <form method="post">
+            {% csrf_token %}
+            <button type="submit" class="btn {% if se_puede_surtir %}btn--primario{% else %}btn--secundario{% endif %}">Surtir lo que ya llegó</button>
+        </form>
+        {% endif %}
+    </header>
+
+    {% if hay_pendientes %}{% include 'filtros/panel.html' %}{% endif %}
+
+    {% if not hay_pendientes %}
+    <div class="vacio">
+        <p>No hay pedidos esperando mercancía.</p>
+        <a class="btn btn--secundario" href="{% url 'apartados:lista_pedidos' %}">Ver pedidos</a>
+    </div>
+    {% elif not grupos %}
+    <div class="vacio"><p>Ningún perfume por surtir coincide con estos filtros.</p></div>
+    {% else %}
+    <div class="lista-compras">
+        {% for g in grupos %}
+        <article class="card compra-item">
+            <div class="compra-item-cabecera">
+                <div>
+                    <p class="sobretitulo">{{ g.perfume.marca }}</p>
+                    <h2 class="compra-item-nombre">{{ g.perfume.nombre }}</h2>
+                </div>
+                {% if g.faltante > 0 %}
+                <span class="badge badge--rojo">Falta{{ g.faltante|pluralize:"n" }} {{ g.faltante|floatformat:"-2" }} {% if g.es_ml %}ml{% else %}pza{{ g.faltante|pluralize:"s" }}{% endif %}</span>
+                {% else %}
+                <span class="badge badge--verde">Ya alcanza — surte</span>
+                {% endif %}
+            </div>
+
+            <dl class="compra-cifras">
+                <div><dt>Apartado</dt><dd class="num">{{ g.requerido|floatformat:"-2" }} {% if g.es_ml %}ml{% else %}pza{{ g.requerido|pluralize:"s" }}{% endif %}</dd></div>
+                <div><dt>En inventario</dt><dd class="num">{{ g.disponible|floatformat:"-2" }} {% if g.es_ml %}ml{% else %}pza{{ g.disponible|pluralize:"s" }}{% endif %}</dd></div>
+                <div><dt>Clientes</dt><dd class="num">{{ g.clientes }}</dd></div>
+            </dl>
+
+            <details class="compra-pedidos">
+                <summary>Pedidos que lo esperan</summary>
+                <ul>
+                    {% for linea in g.lineas %}
+                    <li>
+                        <a href="{% url 'apartados:detalle' linea.pedido.pk %}"><strong>{{ linea.pedido.folio }}</strong></a>
+                        · {{ linea.pedido.cliente_nombre }}
+                        · {{ linea.cantidad }} × {{ linea.presentacion.get_tipo_display }} {{ linea.presentacion.volumen_ml }} ml
+                        <span class="texto-suave">· {{ linea.pedido.fecha_creacion|date:"d M" }}
+                        · {% if linea.pedido.saldo <= 0 %}Pagado{% else %}Saldo ${{ linea.pedido.saldo|floatformat:2 }}{% endif %}</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </details>
+
+            <div class="compra-acciones">
+                <a class="btn btn--secundario btn--chico" href="{% url 'contabilidad:compra_create' %}?perfume_id={{ g.perfume.pk }}">Registrar compra</a>
+                {% if g.es_ml %}<a class="btn btn--fantasma btn--chico" href="{% url 'contabilidad:inventario_abrir_botella' %}">Abrir botella</a>{% endif %}
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    <p class="texto-suave nota-pie">Al procesar una compra o abrir una botella, vuelve aquí y presiona “Surtir lo que ya llegó”: se descuenta en orden, del pedido más antiguo al más nuevo.</p>
+    {% endif %}
+</div>
+{% endblock %}

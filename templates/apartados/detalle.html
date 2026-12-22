@@ -38,15 +38,29 @@
       {% if pedido.estado != 'entregado' and pedido.estado != 'cancelado' %}
       <a
         href="{% url 'apartados:registrar_pago' pedido.pk %}"
-        class="btn-primary btn-sm"
+        class="btn btn--primario btn--chico"
         >Registrar pago</a
       >
       {% endif %}
       {% if pedido.estado != 'entregado' and pedido.estado != 'cancelado' %}
-      <a href="{% url 'apartados:editar_pedido' pedido.pk %}" class="btn-secondary btn-sm">Editar pedido</a>
+      <a href="{% url 'apartados:editar_pedido' pedido.pk %}" class="btn btn--secundario btn--chico">Editar pedido</a>
       {% endif %}
     </div>
   </div>
+
+  {% if pedido.pendiente_surtir %}
+  <div class="aviso aviso--warning aviso--accion" role="status">
+    <div>
+      <strong>Hay productos por surtir.</strong>
+      No había existencia al apartarlos; el pedido no se puede entregar hasta surtirlos.
+      <a href="{% url 'apartados:por_surtir' %}">Ver lista de compras</a>
+    </div>
+    <form method="post" action="{% url 'apartados:surtir_pedido' pedido.pk %}">
+      {% csrf_token %}
+      <button type="submit" class="btn btn--primario btn--chico">Surtir ahora</button>
+    </form>
+  </div>
+  {% endif %}
 
   {% if pedido.cliente_ref or pedido.notas %}
   <div
@@ -91,7 +105,7 @@
       <tbody>
         {% for item in pedido.items.all %}
         <tr {% if item.anulado %}class="text-muted text-decoration-line-through"{% endif %}>
-          <td class="td-perfume">{{ item.presentacion }}</td>
+          <td class="td-perfume">{{ item.presentacion }}{% if not item.anulado and not item.surtido and pedido.estado != 'cancelado' %} <span class="badge badge--ambar">Por surtir</span>{% endif %}</td>
           <td>{{ item.cantidad }}{% if item.anulado %} <small>(anulada)</small>{% endif %}</td>
           <td>${{ item.precio_unitario|floatformat:2 }}</td>
           <td>${{ item.subtotal|floatformat:2 }}</td>
@@ -157,7 +171,7 @@
           </td>
           <td>
             {% if not pago.anulado and pedido.estado != 'cancelado' %}
-            <a class="btn btn-sm btn-outline-primary" href="{% url 'apartados:editar_pago' pago.pk %}">Editar</a>
+            <a class="btn btn--secundario btn--chico" href="{% url 'apartados:editar_pago' pago.pk %}">Editar</a>
             <form
               method="post"
               action="{% url 'apartados:eliminar_pago' pago.pk %}"
@@ -166,12 +180,12 @@
             >
               {% csrf_token %}
               <label class="small"><input type="checkbox" name="reembolso_realizado" value="1"> Reembolsado</label>
-              <button type="submit" class="btn btn-sm btn-outline-danger">Anular</button>
+              <button type="submit" class="btn btn--secundario btn--chico texto-peligro">Anular</button>
             </form>
             {% elif pago.anulado and pago.movimiento_reembolso.estado == 'pendiente' %}
             <form method="post" action="{% url 'apartados:confirmar_reembolso' pago.pk %}" onsubmit="return confirm('¿Confirmas que el reembolso de ${{ pago.monto }} ya se realizó?');">
               {% csrf_token %}
-              <button type="submit" class="btn btn-sm btn-warning">Confirmar reembolso</button>
+              <button type="submit" class="btn btn--primario btn--chico">Confirmar reembolso</button>
             </form>
             {% endif %}
           </td>
@@ -240,19 +254,7 @@
 
         <button
           type="submit"
-          style="
-            background: #0a0a0a;
-            color: #fff;
-            border: none;
-            padding: 0.45rem 1.2rem;
-            border-radius: 0.35rem;
-            font-size: 0.85rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: background 0.15s;
-          "
-          onmouseover="this.style.background = '#c5a059'"
-          onmouseout="this.style.background = '#0a0a0a'"
+          class="btn btn--primario btn--chico"
         >
           Liquidar ${{ pedido.saldo }}
         </button>
@@ -266,7 +268,7 @@
     <form method="post" action="{% url 'apartados:cancelar_pedido' pedido.pk %}" onsubmit="return confirm('Se devolverá el inventario. Si ya reembolsaste por completo los pagos, marca la casilla; si no, quedarán como reembolso pendiente. ¿Cancelar el pedido?');" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
       {% csrf_token %}
       <label class="small"><input type="checkbox" name="reembolso_realizado" value="1"> Reembolsé todos los pagos</label>
-      <button type="submit" class="btn btn-outline-danger">Cancelar pedido</button>
+      <button type="submit" class="btn btn--secundario texto-peligro">Cancelar pedido</button>
     </form>
     {% if pedido.estado == 'liquidado' %}
     <form
@@ -276,7 +278,7 @@
     >
       {% csrf_token %}
       <input type="hidden" name="estado" value="entregado" />
-      <button type="submit" class="btn-primary">Entregar perfume</button>
+      <button type="submit" class="btn btn--primario">Entregar perfume</button>
     </form>
     {% endif %} {% if pedido.estado == 'abierto' and pedido.saldo <= 0 %}
     <form
@@ -286,7 +288,7 @@
     >
       {% csrf_token %}
       <input type="hidden" name="estado" value="liquidado" />
-      <button type="submit" class="btn-primary">Confirmar liquidación</button>
+      <button type="submit" class="btn btn--primario">Confirmar liquidación</button>
     </form>
     {% endif %}
   </div>
@@ -337,29 +339,7 @@
         <a
           href="{{ pedido.codigo_qr.url }}"
           download="QR-{{ pedido.folio }}.png"
-          style="
-            display: inline-flex;
-            align-items: center;
-            gap: 0.4rem;
-            font-size: 0.75rem;
-            letter-spacing: 0.1em;
-            text-transform: uppercase;
-            padding: 0.4rem 0.9rem;
-            border: 1px solid #0a0a0a;
-            color: #0a0a0a;
-            text-decoration: none;
-            transition:
-              background 0.15s,
-              color 0.15s;
-          "
-          onmouseover="
-            this.style.background = '#0a0a0a';
-            this.style.color = '#fff';
-          "
-          onmouseout="
-            this.style.background = 'transparent';
-            this.style.color = '#0a0a0a';
-          "
+          class="btn btn--secundario btn--chico"
         >
           <svg
             width="13"
@@ -381,29 +361,7 @@
         <a
           href="{{ pedido.url_publica }}"
           target="_blank"
-          style="
-            display: inline-flex;
-            align-items: center;
-            gap: 0.4rem;
-            font-size: 0.75rem;
-            letter-spacing: 0.1em;
-            text-transform: uppercase;
-            padding: 0.4rem 0.9rem;
-            border: 1px solid #c5a059;
-            color: #c5a059;
-            text-decoration: none;
-            transition:
-              background 0.15s,
-              color 0.15s;
-          "
-          onmouseover="
-            this.style.background = '#c5a059';
-            this.style.color = '#fff';
-          "
-          onmouseout="
-            this.style.background = 'transparent';
-            this.style.color = '#c5a059';
-          "
+          class="btn btn--secundario btn--chico"
         >
           <svg
             width="13"
@@ -481,30 +439,7 @@
         <input type="hidden" name="regenerar_qr" value="1" />
         <button
           type="submit"
-          style="
-            display: inline-flex;
-            align-items: center;
-            gap: 0.4rem;
-            font-size: 0.75rem;
-            letter-spacing: 0.1em;
-            text-transform: uppercase;
-            padding: 0.4rem 0.9rem;
-            border: 1px solid #888;
-            background: transparent;
-            color: #555;
-            cursor: pointer;
-            transition:
-              border-color 0.15s,
-              color 0.15s;
-          "
-          onmouseover="
-            this.style.borderColor = '#0a0a0a';
-            this.style.color = '#0a0a0a';
-          "
-          onmouseout="
-            this.style.borderColor = '#888';
-            this.style.color = '#555';
-          "
+          class="btn btn--secundario btn--chico"
         >
           <svg
             width="13"

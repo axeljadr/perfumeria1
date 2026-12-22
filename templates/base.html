@@ -4,68 +4,128 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Arabes en Reynosa{% endblock %}</title>
+    <meta name="theme-color" content="#faf8f4">
+    <title>{% block title %}Arabes en Reynosa — Perfumería árabe{% endblock %}</title>
+    <meta name="description" content="{% block descripcion %}Perfumes árabes originales y decants en Reynosa. Envíos a todo México.{% endblock %}">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600&family=Montserrat:wght@300;400;500&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Montserrat:wght@400;500;600&display=swap" rel="stylesheet">
 
+    <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
+    <link rel="stylesheet" href="{% static 'css/sistema.css' %}">
     <link rel="stylesheet" href="{% static 'css/base.css' %}">
+    <link rel="stylesheet" href="{% static 'css/tienda.css' %}">
+    <link rel="stylesheet" href="{% static 'css/filtros.css' %}?v=1">
     {% block extra_css %}{% endblock %}
 </head>
 
 <body>
-    <div class="nav-overlay" id="navOverlay"></div>
+    <a class="saltar" href="#contenido">Saltar al contenido</a>
 
-    <nav class="navbar">
-        <div class="nav-container">
-            <a href="{% url 'catalogo' %}" class="nav-logo">
-                <img src="{% static 'img/logooficial.png' %}" alt="Arabes en Reynosa">
-            </a>
-
-            <button
-                class="nav-toggle"
-                id="navToggle"
-                type="button"
-                aria-label="Abrir menú"
-                aria-controls="navLinks"
-                aria-expanded="false"
-            >
-                <span></span>
-                <span></span>
-                <span></span>
+    <header class="encabezado">
+        <div class="encabezado-inner">
+            <button class="icono-btn nav-toggle" id="navToggle" type="button"
+                    aria-label="Abrir menú" aria-controls="navLinks" aria-expanded="false">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
             </button>
 
-            <ul class="nav-links" id="navLinks">
-                <li><a href="{% url 'catalogo' %}">Catálogo</a></li>
+            <a href="{% url 'catalogo' %}" class="marca" aria-label="Arabes en Reynosa — inicio">
+                <img src="{% static 'img/logooficial.png' %}" alt="" width="52" height="52">
+                <span class="marca-texto">Arabes en Reynosa</span>
+            </a>
 
+            <nav class="nav-escritorio" aria-label="Principal">
+                <a href="{% url 'catalogo' %}" {% if request.resolver_match.url_name == 'catalogo' %}aria-current="page"{% endif %}>Catálogo</a>
+                <a href="{% url 'tienda:legal' 'envios' %}">Envíos</a>
                 {% if request.user.is_staff %}
-                    <li><a href="{% url 'familias_lista' %}">Familias</a></li>
-                    <li><a href="{% url 'acordes_lista' %}">Acordes</a></li>
-                    <li><a href="{% url 'notas_lista' %}">Notas</a></li>
-                    <li><a href="{% url 'apartados:lista_pedidos' %}">Pedidos</a></li>
-                    <li><a href="{% url 'contabilidad:dashboard' %}">dashboard</a></li>
+                <a href="{% url 'apartados:lista_pedidos' %}">Pedidos</a>
+                <a href="{% url 'apartados:por_surtir' %}">Por surtir</a>
+                <a href="{% url 'tienda:panel_lista' %}">Pedidos web</a>
+                <a href="{% url 'contabilidad:dashboard' %}">Contabilidad</a>
                 {% endif %}
-            </ul>
-        </div>
-    </nav>
+            </nav>
 
-    <main class="main-content">
+            <a href="{% url 'tienda:carrito' %}" class="icono-btn carrito-btn" aria-label="Carrito ({{ carrito_total_piezas|default:0 }} piezas)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>
+                <span class="nav-carrito-contador" data-carrito-contador
+                      data-vacio="{% if carrito_total_piezas %}false{% else %}true{% endif %}">{{ carrito_total_piezas|default:0 }}</span>
+            </a>
+        </div>
+    </header>
+
+    <div class="nav-overlay" id="navOverlay" hidden></div>
+    <aside class="drawer" id="navLinks" aria-label="Menú" aria-hidden="true">
+        <div class="drawer-cabecera">
+            <span class="sobretitulo">Menú</span>
+            <button class="icono-btn" type="button" id="navCerrar" aria-label="Cerrar menú">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+        </div>
+
+        <nav class="drawer-seccion" aria-label="Tienda">
+            <a href="{% url 'catalogo' %}">Catálogo</a>
+            <a href="{% url 'tienda:carrito' %}">Carrito{% if carrito_total_piezas %} <span class="badge badge--dorado">{{ carrito_total_piezas }}</span>{% endif %}</a>
+            <a href="{% url 'tienda:legal' 'envios' %}">Envíos</a>
+            <a href="{% url 'tienda:legal' 'devoluciones' %}">Cambios y devoluciones</a>
+        </nav>
+
+        {% if request.user.is_staff %}
+        <nav class="drawer-seccion" aria-label="Administrar">
+            <p class="sobretitulo">Administrar</p>
+            <a href="{% url 'apartados:crear' %}">+ Nuevo pedido</a>
+            <a href="{% url 'apartados:lista_pedidos' %}">Pedidos</a>
+            <a href="{% url 'apartados:por_surtir' %}">Por surtir</a>
+            <a href="{% url 'tienda:panel_lista' %}">Pedidos web</a>
+            <a href="{% url 'contabilidad:dashboard' %}">Contabilidad</a>
+            <a href="{% url 'contabilidad:inventario_list' %}">Inventario</a>
+        </nav>
+        <nav class="drawer-seccion" aria-label="Catálogo">
+            <p class="sobretitulo">Catálogo</p>
+            <a href="{% url 'crear_perfume' %}">+ Nuevo perfume</a>
+            <a href="{% url 'familias_lista' %}">Familias</a>
+            <a href="{% url 'acordes_lista' %}">Acordes</a>
+            <a href="{% url 'notas_lista' %}">Notas</a>
+        </nav>
+        {% endif %}
+    </aside>
+
+    {% if messages %}
+    <div class="mensajes" role="status">
+        {% for message in messages %}
+        <div class="aviso aviso--{{ message.tags|default:'info' }}">{{ message }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <main class="main-content" id="contenido">
         {% block content %}{% endblock %}
     </main>
 
-    <footer class="footer">
-        <div class="footer-container">
-            <img
-                src="{% static 'img/logooficial.png' %}"
-                alt="Arabes en Reynosa"
-                class="footer-logo"
-            >
-            <p>© 2025 Arabes en Reynosa — Perfumería de lujo</p>
+    <footer class="pie">
+        <div class="pie-inner">
+            <div class="pie-marca">
+                <img src="{% static 'img/logooficial.png' %}" alt="" width="64" height="64" loading="lazy">
+                <div>
+                    <p class="pie-nombre">Arabes en Reynosa</p>
+                    <p class="texto-suave">Perfumes árabes originales y decants. Envíos a todo México.</p>
+                </div>
+            </div>
+            <nav class="pie-links" aria-label="Información">
+                <a href="{% url 'tienda:legal' 'envios' %}">Envíos</a>
+                <a href="{% url 'tienda:legal' 'devoluciones' %}">Cambios y devoluciones</a>
+                <a href="{% url 'tienda:legal' 'terminos' %}">Términos</a>
+                <a href="{% url 'tienda:legal' 'privacidad' %}">Aviso de privacidad</a>
+            </nav>
+            <p class="pie-legal">© {% now "Y" %} Arabes en Reynosa · Pago seguro con Mercado Pago</p>
         </div>
     </footer>
 
     <script src="{% static 'js/main.js' %}"></script>
     <script src="{% static 'js/base.js' %}"></script>
+    <script>window.TIENDA_URL_CARRITO = "{% url 'tienda:carrito' %}";</script>
+    <script src="{% static 'js/tienda.js' %}"></script>
+    <script src="{% static 'js/filtros.js' %}?v=1"></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

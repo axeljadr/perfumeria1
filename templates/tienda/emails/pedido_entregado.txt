@@ -1,0 +1,6 @@
+Hola {{ pedido.nombre }},
+
+Tu pedido {{ pedido.folio }} fue entregado. ¡Esperamos que disfrutes tus fragancias!
+Si algo no llegó como esperabas, responde a este correo y lo resolvemos.
+
+Arabes en Reynosa

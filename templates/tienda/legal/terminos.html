@@ -1,0 +1,19 @@
+{% extends 'tienda/legal/base_legal.html' %}
+{% block legal %}
+<p>Al comprar en este sitio aceptas estos términos. Vende [nombre o razón social], RFC [RFC], con domicilio en [domicilio], Reynosa, Tamaulipas.</p>
+
+<h2>Productos</h2>
+<p>Vendemos perfumes originales y decants (fracciones envasadas por nosotros a partir de botellas originales). Las fotografías son ilustrativas. Los perfumes "inspirados en" no son productos de la marca original a la que hacen referencia.</p>
+
+<h2>Precios y pago</h2>
+<p>Los precios están en pesos mexicanos e incluyen IVA [confirmar]. El costo de envío se muestra antes de pagar. Los pagos se procesan con Mercado Pago (tarjeta, OXXO o SPEI). El pedido se confirma cuando Mercado Pago acredita el pago.</p>
+
+<h2>Disponibilidad</h2>
+<p>Apartamos el inventario mientras completas el pago por un tiempo limitado. Si un producto se agota antes de que se acredite tu pago, te ofreceremos un cambio o el reembolso total.</p>
+
+<h2>Envíos, cambios y devoluciones</h2>
+<p>Consulta la <a href="{% url 'tienda:legal' 'envios' %}">política de envíos</a> y la de <a href="{% url 'tienda:legal' 'devoluciones' %}">cambios y devoluciones</a>.</p>
+
+<h2>Contacto</h2>
+<p>[correo de contacto] · [WhatsApp]</p>
+{% endblock %}

@@ -1,0 +1,9 @@
+{{ motivo }}
+
+Pedido {{ pedido.folio }} · {{ pedido.get_estado_display }} · ${{ pedido.total|floatformat:2 }}
+{{ pedido.nombre }} · {{ pedido.telefono }} · {{ pedido.email }}
+{{ pedido.get_metodo_envio_display }}{% if pedido.paqueteria %} ({{ pedido.paqueteria|upper }}){% endif %} — {{ pedido.ciudad }}
+
+Panel: {{ site_url }}{% url 'tienda:panel_detalle' pedido.pk %}
+{% if pedido.nota_staff %}
+Nota: {{ pedido.nota_staff }}{% endif %}

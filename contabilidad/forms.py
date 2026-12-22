@@ -233,35 +233,6 @@ class MovimientoForm(forms.ModelForm):
             self.fields['estado'].initial = 'confirmado'
 
 
-class MovimientoFiltroForm(forms.Form):
-    """Formulario para filtrar movimientos"""
-    fecha_inicio = forms.DateField(
-        required=False,
-        widget=forms.DateInput(attrs={'type': 'date'}),
-        label='Fecha inicio'
-    )
-    fecha_fin = forms.DateField(
-        required=False,
-        widget=forms.DateInput(attrs={'type': 'date'}),
-        label='Fecha fin'
-    )
-    concepto = forms.ModelChoiceField(
-        queryset=Concepto.objects.all(),
-        required=False,
-        label='Concepto'
-    )
-    tipo = forms.ChoiceField(
-        choices=[('', 'Todos')] + Concepto.TIPO_CHOICES,
-        required=False,
-        label='Tipo'
-    )
-    estado = forms.ChoiceField(
-        choices=[('', 'Todos')] + Movimiento.ESTADO_CHOICES,
-        required=False,
-        label='Estado'
-    )
-
-
 # ============================================================
 # FORMULARIOS DE CONFIGURACIÓN
 # ============================================================
