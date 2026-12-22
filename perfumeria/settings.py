@@ -134,7 +134,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 TEMPLATES[0]["OPTIONS"]["context_processors"] += [
     "tienda.context_processors.carrito",   # contador del carrito en la navbar
 ]
-
+WHITENOISE_MANIFEST_STRICT = False
 # Tienda en línea (todas se pueden poner solo en el .env / Render)
 SITE_URL = os.getenv("SITE_URL", "https://arabesenreynosa.onrender.com")
 MP_ACCESS_TOKEN = os.getenv("MP_ACCESS_TOKEN")
