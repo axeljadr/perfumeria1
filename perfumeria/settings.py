@@ -63,8 +63,10 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
-    "cloudinary_storage",
+    # staticfiles debe ir ANTES de cloudinary_storage: este último reemplaza
+    # collectstatic por una versión que no copia los archivos y rompe el build.
     "django.contrib.staticfiles",
+    "cloudinary_storage",
     "cloudinary",
     "catalogo",
     "contabilidad",
