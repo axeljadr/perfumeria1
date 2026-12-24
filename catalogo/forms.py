@@ -7,7 +7,7 @@ class PerfumeForm(forms.ModelForm):
     class Meta:
         model = Perfume
         fields = [
-            'nombre', 'marca', 'genero', 'familia_olfativa',
+            'nombre', 'marca', 'categoria', 'genero', 'familia_olfativa',
             'acordes', 'notas', 'longevidad', 'estela', 'uso',
         'descripcion', 'imagen_portada', 'activo', "inspirado_en"
         ]

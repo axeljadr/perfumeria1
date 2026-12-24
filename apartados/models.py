@@ -111,7 +111,7 @@ class PedidoApartado(models.Model):
 
     @property
     def pendiente_surtir(self):
-        if self.estado == "cancelado":
+        if self.estado in ("cancelado", "entregado"):
             return False
         return self.items_por_surtir.exists()
 

@@ -61,7 +61,7 @@
                     <tr>
                         <td>{{ movimiento.fecha|date:"d/m/Y" }}</td>
                         <td>
-                            <strong>{{ movimiento.concepto.nombre }}</strong>
+                            <span class="estado estado--{{ movimiento.clase }}">{{ movimiento.concepto.nombre }}</span>
                             <br>
                             <small class="text-muted">{{ movimiento.concepto.get_tipo_display }}</small>
                         </td>
@@ -71,9 +71,7 @@
                             <strong>${{ movimiento.monto|floatformat:2 }}</strong>
                         </td>
                         <td>
-                            <span class="badge {% if movimiento.estado == 'confirmado' %}bg-success{% elif movimiento.estado == 'pendiente' %}bg-warning{% else %}bg-danger{% endif %}">
-                                {{ movimiento.get_estado_display }}
-                            </span>
+                            <span class="estado estado--{{ movimiento.estado }}">{{ movimiento.get_estado_display }}</span>
                         </td>
                     </tr>
                     {% empty %}

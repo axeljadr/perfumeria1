@@ -1,0 +1,52 @@
+/* Colores de estados y movimientos: los comparten la tienda y Gestión.
+   Uso: <span class="estado estado--{{ pedido.estado }}">…</span> */
+.estado {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35em;
+    padding: 0.25em 0.7em;
+    border-radius: 999px;
+    background: #ebe9e5;
+    color: #55514a;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+/* Verde: dinero que entra o algo resuelto */
+.estado--liquidado, .estado--pagado, .estado--approved, .estado--confirmado, .estado--completada,
+.estado--activa, .estado--pago, .estado--venta, .estado--ingreso, .estado--entrada
+{ background: var(--c-verde-fondo); color: var(--c-verde); }
+
+/* Azul: abierto o por comenzar */
+.estado--abierto, .estado--programada, .estado--saldo_inicial
+{ background: var(--c-azul-fondo); color: var(--c-azul); }
+
+/* Marino sólido: pedido concretado */
+.estado--entregado { background: var(--c-marino); color: #fff; }
+
+/* Ámbar: en espera o corregido a mano */
+.estado--pendiente, .estado--pendiente_pago, .estado--pending, .estado--in_process, .estado--en_proceso,
+.estado--ajuste, .estado--correccion
+{ background: var(--c-ambar-fondo); color: var(--c-ambar); }
+
+/* Naranja: compras y falta de mercancía */
+.estado--compra, .estado--compra_manual, .estado--sin_stock, .estado--por_surtir
+{ background: #fdddc4; color: #803405; }
+
+/* Rojo: cancelado o dinero/producto que sale */
+.estado--cancelado, .estado--cancelada, .estado--rejected, .estado--cancelled, .estado--egreso,
+.estado--salida, .estado--merma
+{ background: var(--c-rojo-fondo); color: var(--c-rojo); }
+
+/* Morado: en preparación */
+.estado--preparando, .estado--apertura { background: #eadff6; color: #5b2e8c; }
+
+/* Turquesa: en movimiento */
+.estado--enviado, .estado--envio, .estado--devolucion, .estado--devolucion_pedido
+{ background: #d5f0f0; color: #0b5c63; }
+
+/* Rosa: reembolsos y regalos */
+.estado--reembolsado, .estado--refunded, .estado--charged_back, .estado--reembolso, .estado--regalo
+{ background: #fbdcea; color: #93245c; }

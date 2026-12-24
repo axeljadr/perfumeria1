@@ -95,6 +95,12 @@ class Perfume(models.Model):
         ('unisex', 'Unisex'),
     ]
 
+    CATEGORIA_CHOICES = [
+        ('arabe', 'Árabe'),
+        ('disenador', 'Diseñador'),
+        ('nicho', 'Nicho'),
+    ]
+
     LONGEVIDAD_CHOICES = [
         ('baja', 'Baja (1-3h)'),
         ('moderada', 'Moderada (4-6h)'),
@@ -120,6 +126,9 @@ class Perfume(models.Model):
     marca = models.CharField(max_length=200)
     descripcion = models.TextField(blank=True)
     genero = models.CharField(max_length=10, choices=GENERO_CHOICES)
+    categoria = models.CharField(
+        'Categoría', max_length=10, choices=CATEGORIA_CHOICES, default='arabe', db_default='arabe'
+    )
     inspirado_en = models.CharField(null=True, blank=True,verbose_name="Inspirado en", max_length=200)
 
     # Clasificación olfativa

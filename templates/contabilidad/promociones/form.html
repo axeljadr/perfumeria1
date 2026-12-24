@@ -22,6 +22,9 @@
             {% for e in field.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
         </div>
         {% endfor %}
+        {% if form.enlaces_sugeridos %}
+        <datalist id="enlaces-sugeridos">{% for url, texto in form.enlaces_sugeridos %}<option value="{{ url }}">{{ texto }}</option>{% endfor %}</datalist>
+        {% endif %}
         <button class="btn btn-primary">Guardar</button>
         <a class="btn btn-outline-secondary" href="{% url volver %}">Cancelar</a>
     </form>

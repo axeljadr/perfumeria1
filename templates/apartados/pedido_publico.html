@@ -18,7 +18,7 @@
             <h1>{{ pedido.folio }}</h1>
             <p class="texto-suave pedido-pub-datos">{{ pedido.cliente_nombre|ocultar_nombre }} · {{ pedido.fecha_creacion|date:"d M Y" }}</p>
         </div>
-        <span class="badge {% if pedido.estado == 'abierto' %}badge--ambar{% elif pedido.estado == 'liquidado' %}badge--verde{% elif pedido.estado == 'entregado' %}badge--dorado{% else %}badge--rojo{% endif %}">{{ pedido.get_estado_display }}</span>
+        <span class="estado estado--{{ pedido.estado }}">{{ pedido.get_estado_display }}</span>
     </header>
 
     {% if pedido.estado == 'cancelado' %}
@@ -52,7 +52,7 @@
                         <p class="sobretitulo">{{ p.marca }}</p>
                         <h3>{% if p.activo %}<a href="{% url 'detalle_perfume' pk=p.pk %}">{{ p.nombre }}</a>{% else %}{{ p.nombre }}{% endif %}</h3>
                         <p class="texto-suave">{{ pres.get_tipo_display }} · {{ pres.volumen_ml }} ml</p>
-                        {% if not item.surtido and pedido.estado != 'cancelado' %}<span class="badge badge--ambar">En camino a tienda</span>{% endif %}
+                        {% if por_surtir and not item.surtido %}<span class="badge badge--ambar">En camino a tienda</span>{% endif %}
                     </div>
 
                     <div class="pedido-pub-precio num">

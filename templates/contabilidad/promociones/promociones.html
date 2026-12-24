@@ -11,7 +11,7 @@
             {% for o in promociones %}
             <tr>
                 <td class="td-principal"><strong>{{ o.nombre }}</strong></td>
-                <td data-label="Qué da">{{ o.resumen }}{% if o.es_regalo %}<br><small class="text-muted">Aroma: {{ o.perfume_regalo|default:"lo elige el cliente" }}</small>{% endif %}</td>
+                <td data-label="Qué da">{{ o.resumen }}{% if o.es_regalo %}<br><small class="text-muted">Aroma: {% if o.perfume_regalo %}{{ o.perfume_regalo }}{% else %}lo elige el cliente{% if o.categoria_regalo %} · solo {{ o.get_categoria_regalo_display }}{% endif %}{% endif %}{% if o.categoria_compra %} · cuentan compras de {{ o.get_categoria_compra_display }}{% endif %}</small>{% endif %}</td>
                 <td data-label="Estado">{% include 'contabilidad/promociones/_estado.html' %}</td>
                 <td data-label="">
                     <form method="post" action="{% url 'contabilidad:promocion_alternar' o.pk %}" class="d-flex gap-2">

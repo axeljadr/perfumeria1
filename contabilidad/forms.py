@@ -174,7 +174,10 @@ class _VigenciaForm(forms.ModelForm):
 
 
 class PromocionForm(_VigenciaForm):
-    _regalo = ["ml_regalo", "cantidad_regalos", "maximo_regalos", "perfume_regalo"]
+    _regalo = [
+        "ml_regalo", "cantidad_regalos", "maximo_regalos",
+        "categoria_regalo", "perfume_regalo", "categoria_compra",
+    ]
     campos_por_tipo = {
         "por_monto": ["monto_base", *_regalo],
         "por_original": _regalo,
@@ -186,7 +189,7 @@ class PromocionForm(_VigenciaForm):
         model = Promocion
         fields = [
             "nombre", "tipo", "monto_base", "ml_regalo", "cantidad_regalos", "maximo_regalos",
-            "perfume_regalo", "descuento_tipo", "descuento_valor", "perfumes",
+            "categoria_regalo", "perfume_regalo", "categoria_compra", "descuento_tipo", "descuento_valor", "perfumes",
             "vigente_desde", "vigente_hasta", "activa",
         ]
         widgets = {"perfumes": forms.CheckboxSelectMultiple()}
@@ -197,6 +200,8 @@ class PromocionForm(_VigenciaForm):
         self.fields["perfumes"].queryset = perfumes
         self.fields["perfume_regalo"].queryset = perfumes
         self.fields["perfume_regalo"].empty_label = "Lo elige el cliente"
+        for nombre in ("categoria_regalo", "categoria_compra"):
+            self.fields[nombre].choices = [("", "Todas las categorías"), *Perfume.CATEGORIA_CHOICES]
 
     def clean(self):
         data = super().clean()
@@ -230,7 +235,25 @@ class AvisoForm(_VigenciaForm):
             "tipo", "titulo", "texto", "imagen", "enlace", "orden",
             "vigente_desde", "vigente_hasta", "activa",
         ]
-        widgets = {"texto": forms.Textarea(attrs={"rows": 2})}
+        widgets = {
+            "texto": forms.Textarea(attrs={"rows": 2}),
+            "enlace": forms.TextInput(attrs={"list": "enlaces-sugeridos"}),
+        }
+
+    enlaces_sugeridos = [
+        ("/?oferta=1&disponibilidad=existencia", "Ofertas"),
+        ("/?categoria=arabe", "Perfumes árabes"),
+        ("/?categoria=disenador", "Perfumes de diseñador"),
+        ("/?categoria=nicho", "Perfumes nicho"),
+        ("/", "Todo el catálogo"),
+    ]
+
+    def clean_imagen(self):
+        imagen = self.cleaned_data["imagen"]
+        # Solo una imagen recién subida trae content_type; pedir el tamaño de la guardada la descarga.
+        if hasattr(imagen, "content_type") and imagen.size > 10 * 1024 * 1024:
+            raise forms.ValidationError("La imagen pesa más de 10 MB. Expórtala más ligera.")
+        return imagen
 
     def clean_enlace(self):
         enlace = self.cleaned_data["enlace"].strip()

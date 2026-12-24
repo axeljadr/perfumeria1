@@ -80,7 +80,9 @@ def _regalos_del_carrito(request, promos):
                 "elegidos": elegidos,
                 "opciones": []
                 if promo.perfume_regalo_id
-                else list(promociones.perfumes_para_regalo(promo.ml_regalo).values()),
+                else list(
+                    promociones.perfumes_para_regalo(promo.ml_regalo, promo.categoria_regalo).values()
+                ),
             }
         )
     return regalos
@@ -92,7 +94,7 @@ def carrito_regalos(request):
     for promo, cantidad in _promos(Carrito(request).lineas()).regalos:
         if promo.perfume_regalo_id:
             continue
-        validos = promociones.perfumes_para_regalo(promo.ml_regalo)
+        validos = promociones.perfumes_para_regalo(promo.ml_regalo, promo.categoria_regalo)
         enviados = [_entero(v) for v in request.POST.getlist(f"regalo_{promo.pk}")[:cantidad]]
         aromas[str(promo.pk)] = [pk if pk in validos else None for pk in enviados]
     request.session[SESSION_AROMAS] = aromas

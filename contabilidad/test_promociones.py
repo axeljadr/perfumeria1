@@ -294,7 +294,60 @@ class PromocionesTests(TestCase):
         self._editar(pedido, 3, "100", aplicar_promociones="")
         self.assertEqual((RegaloPedido.objects.count(), self._ml(self.asad_decant)), (0, D("3")))
 
+    # ---------- categorías y existencias
+    def test_regalo_solo_de_la_categoria_elegida(self):
+        promo = self._promo(monto_base=D("200"))
+        self.assertEqual(promo.categoria_regalo, "arabe")
+        Perfume.objects.filter(pk=self.asad.pk).update(categoria="nicho")
+        self._agregar(self.decant, 2)
+        opciones = lambda: self.client.get(reverse("tienda:carrito")).context["regalos"][0]["opciones"]
+        self.assertEqual(opciones(), [self.yara])
+        self.client.post(reverse("tienda:carrito_regalos"), {f"regalo_{promo.pk}": self.asad.pk})
+        self.assertEqual(self.client.get(reverse("tienda:carrito")).context["regalos"][0]["elegidos"], [None])
+        Promocion.objects.update(categoria_regalo="")
+        self.assertCountEqual(opciones(), [self.yara, self.asad])
+
+    def test_solo_cuentan_las_compras_de_la_categoria(self):
+        Perfume.objects.filter(pk=self.asad.pk).update(categoria="nicho")
+        self.asad_decant.refresh_from_db()
+        promo = self._promo(monto_base=D("200"), categoria_compra="arabe")
+        self.assertEqual(calcular(self._lineas((self.asad_decant, 3))).regalos, [])
+        mezcla = self._lineas((self.asad_decant, 3), (self.decant, 2))
+        self.assertEqual(calcular(mezcla).regalos, [(promo, 1)])
+        # El 10 % baja lo árabe a $180: ya no alcanza.
+        self._promo("descuento_total", monto_base=D("100"), descuento_valor=D("10"))
+        self.assertEqual(calcular(mezcla).regalos, [])
+
+    def test_oferta_se_quita_al_agotarse(self):
+        self._ofertar()
+        registrar_movimiento(self.botella.inventario_id, -2, "venta")
+        self.botella.refresh_from_db()
+        self.assertEqual(self.botella.precio_oferta, D("500"))
+        registrar_movimiento(self.botella.inventario_id, -1, "venta")
+        self.botella.refresh_from_db()
+        self.assertIsNone(self.botella.precio_oferta)
+
+    def test_categorizar_varios(self):
+        url = reverse("contabilidad:categorias")
+        self.assertEqual(self.client.get(url).status_code, 302)  # solo staff
+        self.client.force_login(self.staff)
+        self.assertContains(self.client.get(url), "Yara")
+        self.client.post(url, {f"cat_{self.yara.pk}": "disenador", f"cat_{self.asad.pk}": "otra"})
+        self.yara.refresh_from_db()
+        self.asad.refresh_from_db()
+        self.assertEqual((self.yara.categoria, self.asad.categoria), ("disenador", "arabe"))
+        respuesta = self.client.get(reverse("catalogo"), {"categoria": "disenador"})
+        self.assertContains(respuesta, "Yara")
+        self.assertNotContains(respuesta, "Asad")
+
     # ---------- panel y avisos
+    def test_popup(self):
+        self.assertNotContains(self.client.get(reverse("catalogo")), "popup-avisos")
+        Aviso.objects.create(titulo="Gran venta", enlace="/?oferta=1")
+        for url in (reverse("catalogo"), reverse("detalle_perfume", args=[self.yara.pk])):
+            self.assertContains(self.client.get(url), 'id="popup-avisos"')
+        self.assertNotContains(self.client.get(reverse("tienda:carrito")), "popup-avisos")
+
     def test_panel_de_promociones(self):
         crear = reverse("contabilidad:promocion_create")
         self.assertEqual(self.client.get(crear).status_code, 302)  # solo staff

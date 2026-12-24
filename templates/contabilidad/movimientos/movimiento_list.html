@@ -31,7 +31,7 @@
 <div class="card">
     {% if movimientos %}
     <div class="table-responsive">
-        <table class="table table-hover tabla--tarjetas>
+        <table class="table table-hover tabla--tarjetas">
             <thead>
                 <tr>
                     <th>Concepto</th>
@@ -43,10 +43,10 @@
             </thead>
             <tbody>
                 {% for movimiento in movimientos %}
-                <tr>
+                <tr class="fila-{{ movimiento.concepto.tipo }}">
                     <td class="td-principal">
                         <div>
-                            {{ movimiento.concepto.nombre }}
+                            <span class="estado estado--{{ movimiento.clase }}">{{ movimiento.concepto.nombre }}</span>
                             {% if movimiento.descripcion %}<div class="small fw-normal text-secondary">{{ movimiento.descripcion|truncatechars:60 }}</div>{% endif %}
                             {% if movimiento.movimiento_original_id %}<div class="small fw-normal text-secondary">Corrección de #{{ movimiento.movimiento_original_id }}</div>{% endif %}
                         </div>
@@ -58,9 +58,7 @@
                         <strong>${{ movimiento.monto|floatformat:"2g" }}</strong></span>
                     </td>
                     <td data-label="Estado">
-                        {% if movimiento.estado == 'confirmado' %}<span class="badge text-bg-success">Confirmado</span>
-                        {% elif movimiento.estado == 'pendiente' %}<span class="badge text-bg-warning">Pendiente</span>
-                        {% else %}<span class="badge text-bg-secondary">Cancelado</span>{% endif %}{% if movimiento.corregido %} <span class="badge text-bg-light">Corregido</span>{% endif %}
+                        <span class="estado estado--{{ movimiento.estado }}">{{ movimiento.get_estado_display }}</span>{% if movimiento.corregido %} <span class="badge text-bg-light">Corregido</span>{% endif %}
                     </td>
                     <td class="text-end text-nowrap">
                         {% if movimiento.pk not in movimientos_con_origen and not movimiento.corregido and movimiento.estado != 'cancelado' %}

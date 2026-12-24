@@ -11,7 +11,7 @@
             <h5><i class="fas fa-shopping-cart"></i> Compra #{{ compra.id }}</h5>
             <div class="d-flex align-items-center gap-2">
                 {% if compra.estado == 'en_proceso' %}
-                    <span class="badge bg-warning text-dark">En proceso</span>
+                    <span class="estado estado--{{ compra.estado }}">{{ compra.get_estado_display }}</span>
 
                     <button
                         type="button"
@@ -29,11 +29,8 @@
                         <i class="fas fa-edit"></i> Editar
                     </a>
 
-                {% elif compra.estado == 'completada' %}
-                    <span class="badge bg-success">Completada</span>
-
                 {% else %}
-                    <span class="badge bg-danger">Cancelada</span>
+                    <span class="estado estado--{{ compra.estado }}">{{ compra.get_estado_display }}</span>
                 {% endif %}
             </div>
         </div>

@@ -21,12 +21,12 @@
                 <tr>
                     <td class="text-nowrap">{{ m.creado_en|date:"d/m/Y H:i" }}</td>
                     <td>{{ m.inventario.nombre }}</td>
-                    <td><span class="badge {% if m.cantidad >= 0 %}bg-success{% else %}bg-danger{% endif %}">{{ m.get_tipo_display }}</span></td>
+                    <td><span class="estado estado--{% if m.cantidad >= 0 %}entrada{% else %}salida{% endif %}"><i class="fas {% if m.cantidad >= 0 %}fa-arrow-up{% else %}fa-arrow-down{% endif %}" aria-hidden="true"></i> {{ m.get_tipo_display }}</span></td>
                     <td class="text-end {% if m.cantidad >= 0 %}text-success{% else %}text-danger{% endif %}">
                         {% if m.cantidad > 0 %}+{% endif %}{{ m.cantidad|floatformat:"-2" }}
                     </td>
                     <td class="text-end">{{ m.saldo_resultante|floatformat:"-2" }}</td>
-                    <td>{{ m.motivo }}</td>
+                    <td><span class="estado estado--{{ m.motivo }}">{{ m.motivo_texto }}</span></td>
                     <td>
                         {% if m.referencia_tipo == 'compra' %}
                             <a href="{% url 'contabilidad:compra_detail' m.referencia_id %}">Compra #{{ m.referencia_id }}</a>

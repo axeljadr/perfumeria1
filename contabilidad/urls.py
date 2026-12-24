@@ -55,6 +55,7 @@ urlpatterns = [
     ),
     # Ofertas, promociones y avisos
     path("ofertas/", views_promociones.ofertas, name="ofertas"),
+    path("categorias/", views_promociones.categorias, name="categorias"),
     path("promociones/", views_promociones.promocion_list, name="promocion_list"),
     path("promociones/nueva/", views_promociones.promocion_form, name="promocion_create"),
     path("promociones/<int:pk>/editar/", views_promociones.promocion_form, name="promocion_update"),

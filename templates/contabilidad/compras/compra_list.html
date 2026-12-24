@@ -57,9 +57,7 @@
                     <td data-label="Costo total" class="text-end num"><strong>${{ compra.costo_total|floatformat:"2g" }}</strong></td>
                     <td data-label="Fecha" class="text-nowrap">{{ compra.fecha_compra|date:"d M Y" }}</td>
                     <td data-label="Estado">
-                        {% if compra.estado == 'completada' %}<span class="badge text-bg-success">Completada</span>
-                        {% elif compra.estado == 'en_proceso' %}<span class="badge text-bg-warning">En proceso</span>
-                        {% else %}<span class="badge text-bg-secondary">Cancelada</span>{% endif %}
+                        <span class="estado estado--{{ compra.estado }}">{{ compra.get_estado_display }}</span>
                     </td>
                     <td class="text-end text-nowrap">
                         {% if compra.estado == 'en_proceso' %}

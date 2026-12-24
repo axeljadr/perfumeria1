@@ -24,9 +24,9 @@
                 <td>{{ p.nombre }}<br><span class="t-muted">{{ p.ciudad }}</span></td>
                 <td>{{ p.get_metodo_envio_display }}{% if p.paqueteria %}<br><span class="t-muted">{{ p.paqueteria|upper }}</span>{% endif %}</td>
                 <td>
-                    <span class="t-badge t-badge--{{ p.estado }}">{{ p.get_estado_display }}</span>
-                    {% if p.requiere_reembolso %}<br><span class="t-badge t-badge--sin_stock">Revisar pago</span>{% endif %}
-                    {% if p.regalo_pendiente and p.estado == 'pagado' or p.regalo_pendiente and p.estado == 'preparando' %}<br><span class="t-badge">Regalo pendiente</span>{% endif %}
+                    <span class="estado estado--{{ p.estado }}">{{ p.get_estado_display }}</span>
+                    {% if p.requiere_reembolso %}<br><span class="estado estado--sin_stock">Revisar pago</span>{% endif %}
+                    {% if p.regalo_pendiente and p.estado == 'pagado' or p.regalo_pendiente and p.estado == 'preparando' %}<br><span class="estado estado--regalo">Regalo pendiente</span>{% endif %}
                 </td>
                 <td class="derecha t-num">${{ p.total|floatformat:2 }}</td>
                 <td class="t-num">{{ p.creado_en|date:"d/m/y H:i" }}</td>

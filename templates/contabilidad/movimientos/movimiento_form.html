@@ -81,8 +81,8 @@
                             </label>
                             {{ form.estado }}
                             <small class="text-muted d-block">
-                                <span class="badge bg-success">Confirmado</span> = Movimiento definitivo<br>
-                                <span class="badge bg-warning text-dark">Pendiente</span> = Aún no confirmado
+                                <span class="estado estado--confirmado">Confirmado</span> = Movimiento definitivo<br>
+                                <span class="estado estado--pendiente">Pendiente</span> = Aún no confirmado
                             </small>
                             {% if form.estado.errors %}
                                 <div class="text-danger small">{{ form.estado.errors }}</div>

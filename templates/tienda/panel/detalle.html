@@ -3,7 +3,7 @@
 
 {% block tienda %}
 <p><a class="t-muted" href="{% url 'tienda:panel_lista' %}">← Pedidos web</a></p>
-<h1>{{ pedido.folio }} <span class="t-badge t-badge--{{ pedido.estado }}">{{ pedido.get_estado_display }}</span></h1>
+<h1>{{ pedido.folio }} <span class="estado estado--{{ pedido.estado }}">{{ pedido.get_estado_display }}</span></h1>
 <p class="t-muted">Creado {{ pedido.creado_en|date:"d/m/Y H:i" }}{% if pedido.pagado_en %} · Pagado {{ pedido.pagado_en|date:"d/m/Y H:i" }}{% endif %} · <a href="{{ pedido.get_absolute_url }}" target="_blank" rel="noopener">Ver página del cliente</a></p>
 
 {% if pedido.requiere_reembolso %}
@@ -52,7 +52,7 @@
                     {% for pago in pedido.pagos.all %}
                     <tr>
                         <td class="t-num">{{ pago.mp_payment_id }}</td>
-                        <td>{{ pago.estado_mp }}{% if pago.estado_detalle %}<br><span class="t-muted">{{ pago.estado_detalle }}</span>{% endif %}{% if pago.reembolsado %}<br><span class="t-badge t-badge--reembolsado">Reembolsado</span>{% endif %}</td>
+                        <td><span class="estado estado--{{ pago.estado_mp }}">{{ pago.estado_mp }}</span>{% if pago.estado_detalle %}<br><span class="t-muted">{{ pago.estado_detalle }}</span>{% endif %}{% if pago.reembolsado %}<br><span class="estado estado--reembolsado">Reembolsado</span>{% endif %}</td>
                         <td>{{ pago.metodo }}</td>
                         <td class="derecha t-num">${{ pago.monto|floatformat:2 }}</td>
                         <td class="derecha t-num">${{ pago.comision|floatformat:2 }}</td>

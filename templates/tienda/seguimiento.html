@@ -4,7 +4,7 @@
 {% block tienda %}
 <p class="t-muted">Pedido {{ pedido.folio }} · {{ pedido.creado_en|date:"d M Y, H:i" }}</p>
 <h1>Hola, {{ pedido.nombre }}</h1>
-<span class="t-badge t-badge--{{ pedido.estado }}">{{ pedido.get_estado_display }}</span>
+<span class="estado estado--{{ pedido.estado }}">{{ pedido.get_estado_display }}</span>
 
 {% with e=pedido.estado %}
 <ol class="t-timeline" aria-label="Progreso del pedido">

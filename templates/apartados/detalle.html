@@ -33,7 +33,7 @@
           text-transform: uppercase;
         "
       >
-        Estado: <strong>{{ pedido.get_estado_display }}</strong>
+        Estado: <span class="estado estado--{{ pedido.estado }}">{{ pedido.get_estado_display }}</span>
       </span>
       {% if pedido.estado != 'entregado' and pedido.estado != 'cancelado' %}
       <a
@@ -105,7 +105,7 @@
       <tbody>
         {% for item in pedido.items.all %}
         <tr {% if item.anulado %}class="text-muted text-decoration-line-through"{% endif %}>
-          <td class="td-perfume">{{ item.presentacion }}{% if not item.anulado and not item.surtido and pedido.estado != 'cancelado' %} <span class="badge badge--ambar">Por surtir</span>{% endif %}</td>
+          <td class="td-perfume">{{ item.presentacion }}{% if not item.anulado and not item.surtido and pedido.estado != 'cancelado' and pedido.estado != 'entregado' %} <span class="estado estado--por_surtir">Por surtir</span>{% endif %}</td>
           <td>{{ item.cantidad }}{% if item.anulado %} <small>(anulada)</small>{% endif %}</td>
           <td>${{ item.precio_unitario|floatformat:2 }}</td>
           <td>${{ item.subtotal|floatformat:2 }}</td>

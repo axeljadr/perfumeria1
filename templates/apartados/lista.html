@@ -44,9 +44,9 @@
                 <td data-label="Pedido"><span><a href="{% url 'apartados:detalle' p.pk %}"><strong>{{ p.folio }}</strong></a><br>{{ p.cliente_nombre }}</span></td>
                 <td data-label="Estado">
                     <span>
-                        <span class="badge {% if p.estado == 'abierto' %}badge--ambar{% elif p.estado == 'liquidado' %}badge--verde{% elif p.estado == 'entregado' %}badge--dorado{% else %}badge--rojo{% endif %}">{{ p.get_estado_display }}</span>
-                        {% if p.falta_surtir and p.estado != 'cancelado' %}<span class="badge badge--azul">Por surtir</span>{% endif %}
-                        {% if p.regalo_pendiente and p.estado != 'cancelado' %}<span class="badge badge--azul">Regalo pendiente</span>{% endif %}
+                        <span class="estado estado--{{ p.estado }}">{{ p.get_estado_display }}</span>
+                        {% if p.falta_surtir and p.estado != 'cancelado' and p.estado != 'entregado' %}<span class="estado estado--por_surtir">Por surtir</span>{% endif %}
+                        {% if p.regalo_pendiente and p.estado != 'cancelado' and p.estado != 'entregado' %}<span class="estado estado--regalo">Regalo pendiente</span>{% endif %}
                     </span>
                 </td>
                 <td data-label="Total" class="num">${{ p.total_calc|floatformat:"2g" }}</td>

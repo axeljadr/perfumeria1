@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from catalogo.models import Perfume, Presentacion
-from perfumeria.filtros import Busqueda, ConjuntoFiltros, filtro_marca
+from perfumeria.filtros import Busqueda, ConjuntoFiltros, Opciones, filtro_marca
 
 from .forms import AvisoForm, OfertaForm, PromocionForm
 from .models import Aviso, Promocion, RegaloPedido
@@ -55,6 +55,41 @@ def ofertas(request):
     presentaciones = [p for p in presentaciones if p.unidades or p.precio_oferta is not None]
     return render(
         request, "contabilidad/promociones/ofertas.html", {"presentaciones": presentaciones, "filtros": filtros}
+    )
+
+
+@staff_member_required
+def categorias(request):
+    """Clasifica varios perfumes a la vez en árabe, diseñador o nicho."""
+    if request.method == "POST":
+        cambios = 0
+        for categoria, _ in Perfume.CATEGORIA_CHOICES:
+            pks = [
+                clave[4:]
+                for clave, valor in request.POST.items()
+                if clave.startswith("cat_") and clave[4:].isdigit() and valor == categoria
+            ]
+            # update(): save() volvería a descargar la foto para sacar su color.
+            cambios += Perfume.objects.filter(pk__in=pks).exclude(categoria=categoria).update(categoria=categoria)
+        messages.success(request, f"{cambios} perfume(s) cambiaron de categoría.")
+        return redirect(request.get_full_path())
+    filtros = ConjuntoFiltros(
+        request,
+        [
+            Busqueda(campos=["nombre", "marca"], placeholder="Perfume o marca"),
+            Opciones("categoria", "Categoría", Perfume.CATEGORIA_CHOICES, campo="categoria", rapido=True),
+            filtro_marca(Perfume.objects.all()),
+        ],
+        ordenes=[("marca", "Marca A–Z", ["marca", "nombre", "pk"])],
+    )
+    return render(
+        request,
+        "contabilidad/promociones/categorias.html",
+        {
+            "perfumes": filtros.aplicar(Perfume.objects.all()),
+            "filtros": filtros,
+            "categorias": Perfume.CATEGORIA_CHOICES,
+        },
     )
 
 

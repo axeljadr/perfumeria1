@@ -12,11 +12,11 @@
 <section class="kpis" aria-label="Números del mes">
     <div class="kpi">
         <p class="kpi-etiqueta">Ingresos</p>
-        <p class="kpi-valor">${{ resumen_mes.total_ingresos|floatformat:"2g" }}</p>
+        <p class="kpi-valor positivo">${{ resumen_mes.total_ingresos|floatformat:"2g" }}</p>
     </div>
     <div class="kpi">
         <p class="kpi-etiqueta">Egresos</p>
-        <p class="kpi-valor">${{ resumen_mes.total_egresos|floatformat:"2g" }}</p>
+        <p class="kpi-valor negativo">${{ resumen_mes.total_egresos|floatformat:"2g" }}</p>
     </div>
     <div class="kpi">
         <p class="kpi-etiqueta">Utilidad del mes</p>
@@ -73,8 +73,8 @@
                     </thead>
                     <tbody>
                         {% for mov in ultimos_movimientos %}
-                        <tr>
-                            <td class="td-principal"><div>{{ mov.concepto.nombre }}{% if mov.descripcion %}<div class="small fw-normal text-secondary">{{ mov.descripcion|truncatechars:40 }}</div>{% endif %}</div></td>
+                        <tr class="fila-{{ mov.concepto.tipo }}">
+                            <td class="td-principal"><div><span class="estado estado--{{ mov.clase }}">{{ mov.concepto.nombre }}</span>{% if mov.descripcion %}<div class="small fw-normal text-secondary">{{ mov.descripcion|truncatechars:40 }}</div>{% endif %}</div></td>
                             <td data-label="Fecha" class="text-nowrap">{{ mov.fecha|date:"d M" }}</td>
                             <td data-label="Monto" class="text-end text-nowrap {% if mov.es_ingreso %}monto-ingreso{% else %}monto-egreso{% endif %}">
                                 <span><i class="fas {% if mov.es_ingreso %}fa-arrow-up{% else %}fa-arrow-down{% endif %}" aria-hidden="true"></i>

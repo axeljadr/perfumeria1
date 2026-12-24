@@ -48,7 +48,7 @@ def calcular(lineas, hoy=None):
     promos = list(Promocion.objects.vigentes(hoy).order_by("pk").prefetch_related("perfumes"))
 
     # Descuento a perfumes elegidos: en cada línea, la promoción que más ahorra.
-    por_perfume, nombres = CERO, []
+    rebajas, nombres = [], []
     elegidos = [
         (p, {x.pk for x in p.perfumes.all()}) for p in promos if p.tipo == "descuento_perfume"
     ]
@@ -60,29 +60,38 @@ def calcular(lineas, hoy=None):
                 rebajado = _centavos(presentacion.precio * (100 - promo.descuento_valor) / 100)
                 if (precio - rebajado) * n > ahorro:
                     ahorro, nombre = (precio - rebajado) * n, promo.nombre
-        por_perfume += ahorro
+        rebajas.append(ahorro)
         if nombre and nombre not in nombres:
             nombres.append(nombre)
-    opciones = [(por_perfume, " + ".join(nombres)[:255])]
+    opciones = [(sum(rebajas, CERO), " + ".join(nombres)[:255], rebajas)]
 
     # Descuento por total: lo que ya está en oferta cuenta para el mínimo, pero no se rebaja más.
-    sin_oferta = sum((precio * n for pres, n, precio in lineas if precio >= pres.precio), CERO)
+    normales = [precio * n if precio >= pres.precio else CERO for pres, n, precio in lineas]
+    sin_oferta = sum(normales, CERO)
     for promo in promos:
         if promo.tipo == "descuento_total" and r.subtotal >= promo.monto_base:
             if promo.descuento_tipo == "pesos":
                 ahorro = min(promo.descuento_valor, sin_oferta)
             else:
                 ahorro = _centavos(sin_oferta * promo.descuento_valor / 100)
-            opciones.append((ahorro, promo.nombre))
-    mejor, nombre = max(opciones, key=lambda o: o[0])
+            reparto = [ahorro * m / sin_oferta if m else CERO for m in normales]
+            opciones.append((ahorro, promo.nombre, reparto))
+    mejor, nombre, rebajas = max(opciones, key=lambda o: o[0])
     if mejor > 0:
         r.descuento, r.descuento_nombre = mejor, nombre
 
-    completos = sum(n for pres, n, _ in lineas if pres.tipo == "original")
     for promo in promos:
         if not promo.es_regalo:
             continue
-        veces = int(r.neto // promo.monto_base) if promo.tipo == "por_monto" else completos
+        cuentan = [
+            (pres, n, precio * n - rebaja)
+            for (pres, n, precio), rebaja in zip(lineas, rebajas)
+            if promo.categoria_compra in ("", pres.perfume.categoria)
+        ]
+        if promo.tipo == "por_monto":
+            veces = int(_centavos(sum((neto for *_, neto in cuentan), CERO)) // promo.monto_base)
+        else:
+            veces = sum(n for pres, n, _ in cuentan if pres.tipo == "original")
         cantidad = veces * promo.cantidad_regalos
         if promo.maximo_regalos:
             cantidad = min(cantidad, promo.maximo_regalos)
@@ -96,8 +105,8 @@ def _liquidos():
     return Inventario.objects.filter(categoria="liquido", unidad="ml", perfume__isnull=False)
 
 
-def perfumes_para_regalo(ml):
-    """{pk: Perfume} del catálogo con líquido libre suficiente para un decant de `ml`."""
+def perfumes_para_regalo(ml, categoria=""):
+    """{pk: Perfume} del catálogo con líquido libre para un decant de `ml` (categoria vacía = todas)."""
     apartado = Q(reservas__estado="activa", reservas__expira_en__gt=timezone.now())
     dinero = DecimalField(max_digits=12, decimal_places=2)
     articulos = (
@@ -111,6 +120,8 @@ def perfumes_para_regalo(ml):
         .select_related("perfume")
         .order_by("perfume__marca", "perfume__nombre")
     )
+    if categoria:
+        articulos = articulos.filter(perfume__categoria=categoria)
     return {a.perfume_id: a.perfume for a in articulos}
 
 
@@ -119,9 +130,10 @@ def con_opciones(regalos):
     regalos, cache = list(regalos), {}
     for r in regalos:
         if r.editable:
-            if r.ml not in cache:
-                cache[r.ml] = perfumes_para_regalo(r.ml)
-            opciones = dict(cache[r.ml])
+            clave = (r.ml, r.promocion.categoria_regalo if r.promocion else "")
+            if clave not in cache:
+                cache[clave] = perfumes_para_regalo(*clave)
+            opciones = dict(cache[clave])
             if r.perfume_id:
                 opciones.setdefault(r.perfume_id, r.perfume)
             r.opciones = list(opciones.values())
@@ -227,7 +239,7 @@ def aplicar_a_apartado(pedido):
         elecciones[regalo.promocion_id].append(regalo.perfume_id)
     devolver_regalos(pedido)
     pedido.regalos.all().delete()
-    items = pedido.items.filter(anulado=False).select_related("presentacion")
+    items = pedido.items.filter(anulado=False).select_related("presentacion__perfume")
     r = calcular_apartado(pedido, [(i.presentacion, i.cantidad, i.precio_unitario) for i in items])
     pedido.descuento, pedido.descuento_nombre = r.descuento, r.descuento_nombre
     pedido.save(update_fields=["descuento", "descuento_nombre"])

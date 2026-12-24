@@ -145,8 +145,8 @@ def lista_pedidos(request):
                 "surtido",
                 "Surtido",
                 [
-                    ("pendiente", "Con productos por surtir", vigente & Q(falta_surtir=True)),
-                    ("completo", "Todo surtido", Q(falta_surtir=False)),
+                    ("pendiente", "Con productos por surtir", vigente & ~Q(estado="entregado") & Q(falta_surtir=True)),
+                    ("completo", "Todo surtido", Q(falta_surtir=False) | Q(estado="entregado")),
                 ],
             ),
             RangoFechas("fecha", "Fecha del pedido", campo="fecha_creacion__date"),

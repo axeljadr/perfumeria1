@@ -494,6 +494,9 @@ class PedidosPorSurtirTests(TestCase):
 
         self.assertFalse(primero.pendiente_surtir)
         self.assertTrue(segundo.pendiente_surtir)
+        # Un pedido entregado ya está concretado: nunca se marca por surtir.
+        segundo.estado = "entregado"
+        self.assertFalse(segundo.pendiente_surtir)
         self.assertEqual(self._cantidad(self.original), Decimal("0"))
 
     def test_no_se_entrega_con_productos_por_surtir(self):

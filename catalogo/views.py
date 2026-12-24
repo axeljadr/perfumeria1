@@ -51,6 +51,7 @@ def _filtros_catalogo(request, hace_7_dias):
                 + ["descripcion", "familia_olfativa__nombre", "acordes__nombre", "notas__nombre"],
                 placeholder="Perfume, marca, nota o acorde",
             ),
+            Opciones("categoria", "Categoría", Perfume.CATEGORIA_CHOICES, campo="categoria", rapido=True),
             Opciones("genero", "Género", Perfume.GENERO_CHOICES, campo="genero", rapido=True),
             filtro_marca(activos),
             RangoNumero("precio", "Precio"),

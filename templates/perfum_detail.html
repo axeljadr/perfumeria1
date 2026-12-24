@@ -9,6 +9,7 @@
 {% endblock %}
 
 {% block content %}
+{% include 'avisos/_popup.html' %}
 <nav class="migas" aria-label="Ruta">
     <a href="{% url 'catalogo' %}">Catálogo</a> <span aria-hidden="true">/</span> <span>{{ perfume.marca }}</span>
 </nav>
@@ -26,7 +27,7 @@
         <p class="sobretitulo">{{ perfume.marca }}</p>
         <h1 class="detalle-nombre">{{ perfume.nombre }}</h1>
         <p class="detalle-sub">
-            {{ perfume.get_genero_display }}{% if perfume.familia_olfativa %} · {{ perfume.familia_olfativa }}{% endif %}
+            {{ perfume.get_categoria_display }} · {{ perfume.get_genero_display }}{% if perfume.familia_olfativa %} · {{ perfume.familia_olfativa }}{% endif %}
         </p>
         {% if perfume.inspirado_en %}
         <p class="detalle-inspirado">Inspirado en <strong>{{ perfume.inspirado_en }}</strong></p>

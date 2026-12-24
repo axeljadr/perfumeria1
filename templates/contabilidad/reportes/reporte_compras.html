@@ -63,11 +63,7 @@
                         <td class="text-end"><strong>${{ compra.costo_total|floatformat:2 }}</strong></td>
                         <td>{{ compra.fecha_compra|date:"d/m/Y" }}</td>
                         <td>
-                            {% if compra.estado == 'completada' %}
-                                <span class="badge bg-success">Completada</span>
-                            {% else %}
-                                <span class="badge bg-warning text-dark">{{ compra.get_estado_display }}</span>
-                            {% endif %}
+                            <span class="estado estado--{{ compra.estado }}">{{ compra.get_estado_display }}</span>
                         </td>
                     </tr>
                     {% empty %}

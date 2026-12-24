@@ -53,7 +53,13 @@ class Inventario(models.Model):
         verbose_name = "inventario"
         verbose_name_plural = "inventarios"
         ordering = ['nombre']
-    
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        # Las ofertas son hasta agotar existencias: al reponer vuelve el precio normal.
+        if self.categoria == "original" and self.cantidad <= 0:
+            self.presentaciones.filter(precio_oferta__isnull=False).update(precio_oferta=None)
+
     def __str__(self):
         return f"{self.nombre} - {self.cantidad} {self.get_unidad_display()}"
 
@@ -302,6 +308,23 @@ class Movimiento(models.Model):
         return f"{self.fecha} | {self.concepto.nombre} | ${self.monto}"
     
     @property
+    def clase(self):
+        """Familia del concepto, para darle su color (ver css/estados.css)."""
+        nombre = self.concepto.nombre.lower()
+        for raiz, clase in (
+            ("reembolso", "reembolso"),
+            ("reverso", "reembolso"),
+            ("comisi", "comision"),
+            ("envío", "envio"),
+            ("compra", "compra"),
+            ("pago", "pago"),
+            ("venta", "venta"),
+        ):
+            if raiz in nombre:
+                return clase
+        return self.concepto.tipo
+
+    @property
     def es_ingreso(self):
         return self.concepto.tipo == 'ingreso'
     
@@ -345,6 +368,10 @@ class MovimientoInventario(models.Model):
     class Meta:
         ordering = ["-creado_en", "-id"]
         indexes = [models.Index(fields=["referencia_tipo", "referencia_id"])]
+
+    @property
+    def motivo_texto(self):
+        return self.motivo.replace("_", " ").capitalize()
 
     def __str__(self):
         return f"{self.inventario.nombre}: {self.cantidad} ({self.motivo})"
@@ -459,6 +486,24 @@ class Promocion(Vigencia):
         verbose_name="Aroma del regalo",
         help_text="Vacío = lo elige el cliente en el carrito.",
     )
+    categoria_regalo = models.CharField(
+        "Aromas que puede elegir",
+        max_length=10,
+        choices=Perfume.CATEGORIA_CHOICES,
+        blank=True,
+        default="arabe",
+        db_default="arabe",
+        help_text="De qué categoría son los decants de regalo.",
+    )
+    categoria_compra = models.CharField(
+        "Compras que cuentan",
+        max_length=10,
+        choices=Perfume.CATEGORIA_CHOICES,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="Qué productos suman para ganar el regalo.",
+    )
     descuento_tipo = models.CharField(
         "Descuento en",
         max_length=10,
@@ -531,17 +576,20 @@ class RegaloPedido(models.Model):
 
 class Aviso(Vigencia):
     TIPO_CHOICES = [
+        ("popup", "Ventana emergente"),
         ("banner", "Banner (arriba del catálogo)"),
         ("importante", "Importante (en toda la tienda)"),
     ]
-    tipo = models.CharField(max_length=10, choices=TIPO_CHOICES, default="banner")
-    titulo = models.CharField("Título", max_length=100)
+    tipo = models.CharField(max_length=10, choices=TIPO_CHOICES, default="popup")
+    titulo = models.CharField(
+        "Título", max_length=100, help_text="Con imagen no se muestra: sirve como texto alternativo."
+    )
     texto = models.CharField(max_length=300, blank=True)
     imagen = models.ImageField(
-        upload_to="avisos/", blank=True, null=True, help_text="Solo se muestra en los banners."
+        upload_to="avisos/", blank=True, null=True, help_text="Tu diseño ya terminado. Sugerido: vertical, 1080 × 1350 px y menos de 500 KB.",
     )
     enlace = models.CharField(
-        max_length=300, blank=True, help_text="Opcional. Ej.: /?oferta=1 o https://…"
+        max_length=300, blank=True, help_text="A dónde lleva al tocarlo. Elige una sugerencia o pega una dirección https://…",
     )
     orden = models.PositiveSmallIntegerField(default=0, help_text="Los números menores salen primero.")
 

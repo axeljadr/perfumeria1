@@ -663,6 +663,7 @@ def _filtros_lista_precios(request):
         request,
         [
             Busqueda(campos=['nombre', 'marca', 'inspirado_en'], placeholder='Perfume o marca'),
+            Opciones('categoria', 'Categoría', Perfume.CATEGORIA_CHOICES, campo='categoria'),
             Opciones('genero', 'Género', Perfume.GENERO_CHOICES, campo='genero'),
             filtro_marca(perfumes),
             Opciones(

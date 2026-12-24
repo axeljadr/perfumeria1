@@ -575,8 +575,11 @@
     color: var(--c-texto-suave);
 }
 
-.monto-ingreso { color: var(--c-verde); }
-.monto-egreso { color: var(--c-rojo); }
+/* .gestion: Bootstrap pinta las celdas de tabla con más peso que una sola clase. */
+.gestion .monto-ingreso { color: var(--c-verde); }
+.gestion .monto-egreso { color: var(--c-rojo); }
+.gestion .fila-ingreso > td:first-child { box-shadow: inset 4px 0 0 var(--c-verde); }
+.gestion .fila-egreso > td:first-child { box-shadow: inset 4px 0 0 var(--c-rojo); }
 
 .saltar {
     position: absolute;

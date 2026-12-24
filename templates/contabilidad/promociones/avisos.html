@@ -3,13 +3,14 @@
 {% block acciones %}<a class="btn btn-primary" href="{% url 'contabilidad:aviso_create' %}">Nuevo aviso</a>{% endblock %}
 
 {% block content %}
+<p class="text-muted">La ventana emergente sale en el catálogo y en cada perfume, una vez por visita. Si hay varias activas, el cliente las pasa una por una.</p>
 <div class="card"><div class="card-body p-0 table-responsive">
     <table class="table table-hover tabla--tarjetas mb-0">
         <thead><tr><th>Aviso</th><th>Dónde sale</th><th>Orden</th><th>Estado</th><th></th></tr></thead>
         <tbody>
             {% for o in avisos %}
             <tr>
-                <td class="td-principal"><strong>{{ o.titulo }}</strong>{% if o.texto %}<br><small class="text-muted">{{ o.texto }}</small>{% endif %}</td>
+                <td class="td-principal">{% if o.imagen %}<img src="{{ o.imagen.url }}" alt="" width="48" height="60" loading="lazy" class="rounded me-2" style="object-fit:cover">{% endif %}<strong>{{ o.titulo }}</strong>{% if o.texto %}<br><small class="text-muted">{{ o.texto }}</small>{% endif %}</td>
                 <td data-label="Dónde sale">{{ o.get_tipo_display }}</td>
                 <td data-label="Orden">{{ o.orden }}</td>
                 <td data-label="Estado">{% include 'contabilidad/promociones/_estado.html' %}</td>

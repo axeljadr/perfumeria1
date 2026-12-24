@@ -16,6 +16,7 @@
   .r { text-align: right; }
   .pedido { page-break-inside: avoid; margin-bottom: 14px; }
   .pedido-head { background: #222; color: #fff; padding: 5px 8px; display: flex; justify-content: space-between; }
+  .e-abierto { color: #9cc4ff; } .e-liquidado { color: #8fe0a8; } .e-entregado { color: #ffd98a; } .e-cancelado { color: #ff9d9d; }
   .totales { margin-top: 16px; font-size: 13px; }
   .totales td { border: none; padding: 2px 6px; }
   @media print {
@@ -65,7 +66,7 @@
   <div class="pedido-head">
     <span><strong>{{ p.folio }}</strong> — {{ p.cliente_nombre }}
       {% if p.cliente_telefono %}· {{ p.cliente_telefono }}{% endif %}</span>
-    <span>{{ p.fecha_creacion|date:"d/m/Y" }} · {{ p.get_estado_display }}</span>
+    <span>{{ p.fecha_creacion|date:"d/m/Y" }} · <strong class="e-{{ p.estado }}">{{ p.get_estado_display }}</strong></span>
   </div>
   <table>
     <thead><tr><th>Producto</th><th class="r">Cant.</th><th class="r">Precio</th><th class="r">Subtotal</th></tr></thead>

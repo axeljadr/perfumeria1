@@ -1,0 +1,44 @@
+{# Ventana emergente con los avisos vigentes de tipo popup. Se ve una vez por visita. #}
+{% if avisos_popup %}
+<dialog class="popup" id="popup-avisos" aria-label="Avisos y promociones">
+    <button type="button" class="popup-cerrar" data-popup-cerrar aria-label="Cerrar">&times;</button>
+    {% for a in avisos_popup %}
+    <div class="popup-lamina" data-clave="{{ a.pk }}|{{ a.titulo }}|{{ a.imagen.name|default_if_none:'' }}" {% if not forloop.first %}hidden{% endif %}>
+        {% if a.enlace %}<a href="{{ a.enlace }}">{% endif %}
+        {% if a.imagen %}<img src="{{ a.imagen.url }}" alt="{{ a.titulo }}{% if a.texto %}. {{ a.texto }}{% endif %}" loading="lazy">
+        {% else %}<div class="popup-texto"><strong>{{ a.titulo }}</strong>{{ a.texto }}{% if a.enlace %}<p style="margin:1.25rem 0 0"><span class="btn btn--primario">Ver más</span></p>{% endif %}</div>{% endif %}
+        {% if a.enlace %}</a>{% endif %}
+    </div>
+    {% endfor %}
+    {% if avisos_popup|length > 1 %}
+    <div class="popup-nav">
+        <button type="button" data-popup-mover="-1" aria-label="Aviso anterior">‹</button>
+        <span data-popup-cuenta aria-live="polite">1 / {{ avisos_popup|length }}</span>
+        <button type="button" data-popup-mover="1" aria-label="Aviso siguiente">›</button>
+    </div>
+    {% endif %}
+</dialog>
+<script>
+(function () {
+    const popup = document.getElementById("popup-avisos");
+    const laminas = [...popup.querySelectorAll(".popup-lamina")];
+    // Si cambias o agregas un aviso, la clave cambia y vuelve a mostrarse.
+    const clave = laminas.map((l) => l.dataset.clave).join("~");
+    try {
+        if (sessionStorage.getItem("popup-visto") === clave) return;
+        sessionStorage.setItem("popup-visto", clave);
+    } catch (e) { /* sin almacenamiento: se muestra igual */ }
+    let actual = 0;
+    popup.addEventListener("click", (e) => {
+        if (e.target === popup || e.target.closest("[data-popup-cerrar]")) return popup.close();
+        const boton = e.target.closest("[data-popup-mover]");
+        if (!boton) return;
+        laminas[actual].hidden = true;
+        actual = (actual + Number(boton.dataset.popupMover) + laminas.length) % laminas.length;
+        laminas[actual].hidden = false;
+        popup.querySelector("[data-popup-cuenta]").textContent = `${actual + 1} / ${laminas.length}`;
+    });
+    popup.showModal();
+})();
+</script>
+{% endif %}
