@@ -715,7 +715,11 @@ def lista_precios_pdf(request):
         messages.error(request, 'Selecciona al menos una fragancia.')
         return redirect('contabilidad:lista_precios_selector')
 
-    perfumes = Perfume.objects.filter(pk__in=perfume_ids).order_by('marca', 'nombre')
+    perfumes = (
+        Perfume.objects.filter(pk__in=perfume_ids)
+        .order_by('marca', 'nombre')
+        .prefetch_related('presentaciones')
+    )
 
     filas = []
     for perfume in perfumes:

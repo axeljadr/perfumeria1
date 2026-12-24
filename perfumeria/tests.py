@@ -313,6 +313,15 @@ class FiltrosTests(TestCase):
         ).json()["perfumes"]
         self.assertEqual({p["id"] for p in datos}, {self.yara.pk, self.club.pk})
 
+    def test_lista_de_precios_pdf(self):
+        # Sesión, usuario, perfumes y presentaciones: no debe crecer con la selección.
+        for perfumes in ([self.yara], [self.yara, self.asad, self.club]):
+            with self.assertNumQueries(4):
+                respuesta = self.client.post(
+                    reverse("contabilidad:lista_precios_pdf"), {"perfumes": [p.pk for p in perfumes]}
+                )
+            self.assertTrue(respuesta.content.startswith(b"%PDF"))
+
     # ---------- Pedido público ----------
     def test_pedido_publico(self):
         PedidoApartadoItem.objects.create(
