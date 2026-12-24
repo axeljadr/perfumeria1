@@ -4,7 +4,9 @@ Hola {{ pedido.nombre }},
 {% if pedido.metodo_envio == "local" %}Te contactaremos para coordinar la entrega en {{ pedido.ciudad }}.{% else %}Te enviaremos la guía de rastreo en cuanto salga tu paquete.{% endif %}
 
 {% for item in pedido.items.all %}- {{ item.cantidad }} × {{ item.descripcion }}: ${{ item.subtotal|floatformat:2 }}
-{% endfor %}- Envío: ${{ pedido.costo_envio|floatformat:2 }}
+{% endfor %}{% for r in pedido.regalos.all %}- Regalo: {{ r }}
+{% endfor %}{% if pedido.descuento %}- {{ pedido.descuento_nombre }}: -${{ pedido.descuento|floatformat:2 }}
+{% endif %}- Envío: ${{ pedido.costo_envio|floatformat:2 }}
 Total: ${{ pedido.total|floatformat:2 }}
 
 Consulta tu pedido: {{ site_url }}{{ pedido.get_absolute_url }}

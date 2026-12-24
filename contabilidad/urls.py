@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views
+from . import views, views_promociones
 app_name = 'contabilidad'
 
 
@@ -53,6 +53,17 @@ urlpatterns = [
         views.lista_precios_perfumes_json,
         name="lista_precios_perfumes_json",
     ),
+    # Ofertas, promociones y avisos
+    path("ofertas/", views_promociones.ofertas, name="ofertas"),
+    path("promociones/", views_promociones.promocion_list, name="promocion_list"),
+    path("promociones/nueva/", views_promociones.promocion_form, name="promocion_create"),
+    path("promociones/<int:pk>/editar/", views_promociones.promocion_form, name="promocion_update"),
+    path("promociones/<int:pk>/alternar/", views_promociones.promocion_alternar, name="promocion_alternar"),
+    path("avisos/", views_promociones.aviso_list, name="aviso_list"),
+    path("avisos/nuevo/", views_promociones.aviso_form, name="aviso_create"),
+    path("avisos/<int:pk>/editar/", views_promociones.aviso_form, name="aviso_update"),
+    path("avisos/<int:pk>/alternar/", views_promociones.aviso_alternar, name="aviso_alternar"),
+    path("regalos/<int:pk>/asignar/", views_promociones.regalo_asignar, name="regalo_asignar"),
     # Movimientos contables
     path("movimientos/", views.movimiento_list, name="movimiento_list"),
     path("movimientos/nuevo/", views.movimiento_create, name="movimiento_create"),

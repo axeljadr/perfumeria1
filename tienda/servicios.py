@@ -11,6 +11,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
+from contabilidad import promociones
 from contabilidad.models import Concepto, Movimiento, ReservaInventario
 from contabilidad.servicios_inventario import (
     SinExistencia,
@@ -121,15 +122,16 @@ def _contabilizar_reembolso(pago):
 
 # ---------------------------------------------------------------- Checkout
 @transaction.atomic
-def crear_pedido(lineas, datos, opcion, usuario=None):
+def crear_pedido(lineas, datos, opcion, usuario=None, aromas=None):
     """Crea el pedido y aparta el inventario. Lanza SinExistencia si algo se agotó.
 
-    lineas: [LineaCarrito]; datos: cleaned_data del checkout; opcion: OpcionEnvio.
+    lineas: [LineaCarrito]; datos: cleaned_data del checkout; opcion: OpcionEnvio;
+    aromas: {promocion_id: [perfume_id]} que eligió el cliente para sus regalos.
     """
     if not lineas:
         raise ValueError("El carrito está vacío.")
     conf = ConfiguracionTienda.get_config()
-    subtotal = sum((l.subtotal for l in lineas), Decimal("0"))
+    promos = promociones.calcular((l.presentacion, l.cantidad, l.precio) for l in lineas)
     costo_envio = Decimal(opcion.costo)
 
     pedido = PedidoOnline.objects.create(
@@ -140,8 +142,10 @@ def crear_pedido(lineas, datos, opcion, usuario=None):
         servicio_envio=opcion.servicio,
         costo_envio=costo_envio,
         costo_envio_cotizado=Decimal(opcion.costo_cotizado),
-        subtotal=subtotal,
-        total=subtotal + costo_envio,
+        subtotal=promos.subtotal,
+        descuento=promos.descuento,
+        descuento_nombre=promos.descuento_nombre,
+        total=promos.neto + costo_envio,
         expira_en=timezone.now() + timedelta(minutes=conf.minutos_reserva),
     )
     PedidoOnlineItem.objects.bulk_create(
@@ -162,6 +166,8 @@ def crear_pedido(lineas, datos, opcion, usuario=None):
         pedido.lineas_inventario(),
         minutos=conf.minutos_reserva,
     )
+    for regalo in promociones.crear_regalos(promos.regalos, aromas, pedido_online=pedido):
+        promociones.apartar(regalo, conf.minutos_reserva)
     return pedido
 
 
@@ -190,6 +196,7 @@ def _asegurar_descuento(pedido):
     consumir_reservas(REFERENCIA_INVENTARIO, pedido.pk)
     pedido.inventario_descontado = True
     pedido.save(update_fields=["inventario_descontado"])
+    promociones.surtir_regalos(pedido)
 
 
 def procesar_notificacion_pago(payment_id):
@@ -234,6 +241,7 @@ def aplicar_pago_mp(pago_mp):
             _contabilizar_reembolso(pago)
             if pedido.inventario_descontado and pedido.estado not in ("enviado", "entregado"):
                 devolver(REFERENCIA_INVENTARIO, pedido.pk, nota=f"Reembolso {pedido.folio}")
+                promociones.devolver_regalos(pedido)
                 pedido.inventario_descontado = False
             pedido.estado = "reembolsado"
             pedido.requiere_reembolso = False
@@ -309,6 +317,7 @@ def reembolsar_pedido(pedido):
         devolver(REFERENCIA_INVENTARIO, pedido.pk, nota=f"Reembolso {pedido.folio}")
         pedido.inventario_descontado = False
     liberar(REFERENCIA_INVENTARIO, pedido.pk)
+    promociones.devolver_regalos(pedido)
     pedido.estado = "reembolsado"
     pedido.requiere_reembolso = False
     pedido.save(update_fields=["estado", "requiere_reembolso", "inventario_descontado"])
@@ -324,6 +333,7 @@ def cancelar_sin_pago(pedido, estado="cancelado"):
     if pedido.pagos.filter(estado_mp="approved").exists():
         raise TransicionInvalida("El pedido tiene un pago aprobado; usa reembolsar.")
     liberar(REFERENCIA_INVENTARIO, pedido.pk)
+    promociones.devolver_regalos(pedido)
     pedido.estado = estado
     pedido.save(update_fields=["estado"])
     return pedido
@@ -344,6 +354,7 @@ def expirar_vencidos(ahora=None):
             if pedido.estado != "pendiente_pago":
                 continue
             liberar(REFERENCIA_INVENTARIO, pedido.pk)
+            promociones.devolver_regalos(pedido)
             pendiente = pedido.pagos.filter(estado_mp__in=("pending", "in_process", "authorized")).exists()
             if pendiente:
                 continue

@@ -1,0 +1,51 @@
+{% extends 'contabilidad/base_contabilidad.html' %}
+{% block page_title %}{{ titulo }}{% endblock %}
+
+{% block content %}
+<div class="row"><div class="col-lg-7"><div class="card"><div class="card-body">
+    <form method="post" enctype="multipart/form-data" id="form-promo">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        {% for field in form %}
+        <div class="mb-3 {% if field.name == 'activa' %}form-check{% endif %}" data-campo="{{ field.name }}">
+            {% if field.name == 'activa' %}
+            {{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {% elif field.name == 'perfumes' %}
+            <fieldset><legend class="form-label fs-6">{{ field.label }}</legend>
+                <div class="border rounded p-2" style="max-height:16rem;overflow:auto">{{ field }}</div>
+            </fieldset>
+            {% else %}
+            <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% endif %}
+            {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+            {% for e in field.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+        </div>
+        {% endfor %}
+        <button class="btn btn-primary">Guardar</button>
+        <a class="btn btn-outline-secondary" href="{% url volver %}">Cancelar</a>
+    </form>
+</div></div></div></div>
+{% endblock %}
+
+{% block extra_js %}
+{% if form.campos_por_tipo %}
+{{ form.campos_por_tipo|json_script:"campos-por-tipo" }}
+<script>
+(function () {
+    // Solo se muestran los campos que usa el tipo de promoción elegido.
+    const porTipo = JSON.parse(document.getElementById("campos-por-tipo").textContent);
+    const especiales = new Set(Object.values(porTipo).flat());
+    const tipo = document.getElementById("id_tipo");
+    function acomodar() {
+        document.querySelectorAll("#form-promo [data-campo]").forEach((d) => {
+            const campo = d.dataset.campo;
+            d.hidden = especiales.has(campo) && !(porTipo[tipo.value] || []).includes(campo);
+        });
+    }
+    tipo.addEventListener("change", acomodar);
+    acomodar();
+})();
+</script>
+{% endif %}
+{% endblock %}

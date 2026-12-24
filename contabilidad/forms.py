@@ -1,14 +1,15 @@
 from django import forms
 from django.utils import timezone
 from .models import (
+    Aviso,
     Compra,
     Inventario,
     Presentacion,
     Movimiento,
     Concepto,
     ConfiguracionDecant,
-    PresentacionInsumo
-    
+    PresentacionInsumo,
+    Promocion,
 )
 from catalogo.models import Perfume, Presentacion
 from decimal import Decimal, InvalidOperation
@@ -134,6 +135,110 @@ class PresentacionForm(forms.ModelForm):
         if commit:
             obj.save()
         return obj
+
+
+class OfertaForm(forms.ModelForm):
+    class Meta:
+        model = Presentacion
+        fields = ["precio_oferta"]
+
+    def clean_precio_oferta(self):
+        oferta = self.cleaned_data["precio_oferta"]
+        if oferta is not None and not 0 < oferta < self.instance.precio:
+            raise forms.ValidationError(
+                f"La oferta debe ser mayor a $0 y menor al precio normal (${self.instance.precio})."
+            )
+        return oferta
+
+
+class _VigenciaForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for nombre in ("vigente_desde", "vigente_hasta"):
+            self.fields[nombre].widget = forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"})
+            self.fields[nombre].help_text = "Opcional."
+        for f in self.fields.values():
+            if isinstance(f.widget, (forms.CheckboxInput, forms.CheckboxSelectMultiple)):
+                f.widget.attrs["class"] = "form-check-input"
+            elif isinstance(f.widget, forms.Select):
+                f.widget.attrs["class"] = "form-select"
+            else:
+                f.widget.attrs["class"] = "form-control"
+
+    def clean(self):
+        data = super().clean()
+        desde, hasta = data.get("vigente_desde"), data.get("vigente_hasta")
+        if desde and hasta and hasta < desde:
+            self.add_error("vigente_hasta", "Debe ser posterior a la fecha de inicio.")
+        return data
+
+
+class PromocionForm(_VigenciaForm):
+    _regalo = ["ml_regalo", "cantidad_regalos", "maximo_regalos", "perfume_regalo"]
+    campos_por_tipo = {
+        "por_monto": ["monto_base", *_regalo],
+        "por_original": _regalo,
+        "descuento_total": ["monto_base", "descuento_tipo", "descuento_valor"],
+        "descuento_perfume": ["descuento_valor", "perfumes"],
+    }
+
+    class Meta:
+        model = Promocion
+        fields = [
+            "nombre", "tipo", "monto_base", "ml_regalo", "cantidad_regalos", "maximo_regalos",
+            "perfume_regalo", "descuento_tipo", "descuento_valor", "perfumes",
+            "vigente_desde", "vigente_hasta", "activa",
+        ]
+        widgets = {"perfumes": forms.CheckboxSelectMultiple()}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        perfumes = Perfume.objects.order_by("marca", "nombre")
+        self.fields["perfumes"].queryset = perfumes
+        self.fields["perfume_regalo"].queryset = perfumes
+        self.fields["perfume_regalo"].empty_label = "Lo elige el cliente"
+
+    def clean(self):
+        data = super().clean()
+        tipo, valor = data.get("tipo"), data.get("descuento_valor")
+        monto = data.get("monto_base")
+        if tipo in Promocion.TIPOS_REGALO:
+            if tipo == "por_monto" and monto is not None and monto < 1:
+                self.add_error("monto_base", "Debe ser de al menos $1.")
+            for campo in ("ml_regalo", "cantidad_regalos"):
+                if data.get(campo) is not None and data[campo] <= 0:
+                    self.add_error(campo, "Debe ser mayor a 0.")
+        elif tipo:
+            en_pesos = tipo == "descuento_total" and data.get("descuento_tipo") == "pesos"
+            if valor is None or valor <= 0:
+                self.add_error("descuento_valor", "Indica el descuento.")
+            elif not en_pesos and valor >= 100:
+                self.add_error("descuento_valor", "El porcentaje debe ser menor a 100.")
+            elif en_pesos and monto is not None and valor >= monto:
+                self.add_error("descuento_valor", "Debe ser menor al monto de compra.")
+            if tipo == "descuento_total" and monto is not None and monto < 0:
+                self.add_error("monto_base", "No puede ser negativo.")
+            if tipo == "descuento_perfume" and not data.get("perfumes"):
+                self.add_error("perfumes", "Marca al menos un perfume.")
+        return data
+
+
+class AvisoForm(_VigenciaForm):
+    class Meta:
+        model = Aviso
+        fields = [
+            "tipo", "titulo", "texto", "imagen", "enlace", "orden",
+            "vigente_desde", "vigente_hasta", "activa",
+        ]
+        widgets = {"texto": forms.Textarea(attrs={"rows": 2})}
+
+    def clean_enlace(self):
+        enlace = self.cleaned_data["enlace"].strip()
+        interno = enlace.startswith("/") and not enlace.startswith("//")
+        if enlace and not interno and not enlace.startswith(("https://", "http://")):
+            raise forms.ValidationError("Usa una ruta que empiece con / o una dirección https://")
+        return enlace
+
 
 class PresentacionBatchForm(forms.Form):
     """Formulario para crear múltiples presentaciones a la vez"""

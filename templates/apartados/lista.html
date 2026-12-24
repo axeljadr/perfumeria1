@@ -46,6 +46,7 @@
                     <span>
                         <span class="badge {% if p.estado == 'abierto' %}badge--ambar{% elif p.estado == 'liquidado' %}badge--verde{% elif p.estado == 'entregado' %}badge--dorado{% else %}badge--rojo{% endif %}">{{ p.get_estado_display }}</span>
                         {% if p.falta_surtir and p.estado != 'cancelado' %}<span class="badge badge--azul">Por surtir</span>{% endif %}
+                        {% if p.regalo_pendiente and p.estado != 'cancelado' %}<span class="badge badge--azul">Regalo pendiente</span>{% endif %}
                     </span>
                 </td>
                 <td data-label="Total" class="num">${{ p.total_calc|floatformat:"2g" }}</td>

@@ -10,6 +10,7 @@ urlpatterns = [
     path("carrito/agregar/", views.carrito_agregar, name="carrito_agregar"),
     path("carrito/actualizar/", views.carrito_actualizar, name="carrito_actualizar"),
     path("carrito/quitar/", views.carrito_quitar, name="carrito_quitar"),
+    path("carrito/regalos/", views.carrito_regalos, name="carrito_regalos"),
     # Checkout
     path("checkout/", views.checkout, name="checkout"),
     path("checkout/envio/", views.checkout_envio, name="checkout_envio"),

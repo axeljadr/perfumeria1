@@ -14,6 +14,7 @@ class PedidoApartadoForm(forms.ModelForm):
             "cliente_ref",
             "notas",
             "con_insumos",
+            "aplicar_promociones",
         ]
         widgets = {
             "cliente_nombre": forms.TextInput(

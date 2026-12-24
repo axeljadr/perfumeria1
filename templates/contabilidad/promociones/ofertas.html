@@ -1,0 +1,40 @@
+{% extends 'contabilidad/base_contabilidad.html' %}
+{% block page_title %}Ofertas{% endblock %}
+
+{% block content %}
+<p class="text-muted">Perfumes completos con existencia. Escribe un precio menor al normal para ponerlo en oferta; déjalo vacío para quitarla.</p>
+
+{% include 'filtros/panel.html' %}
+
+<div class="card"><div class="card-body p-0 table-responsive">
+    <table class="table table-hover tabla--tarjetas mb-0">
+        <thead><tr><th>Perfume</th><th>Disponibles</th><th>Precio normal</th><th>Precio de oferta</th></tr></thead>
+        <tbody>
+            {% for p in presentaciones %}
+            <tr>
+                <td class="td-principal">
+                    <strong>{{ p.perfume.nombre }}</strong> <span class="text-muted">{{ p.volumen_ml }} ml</span><br>
+                    <small class="text-muted">{{ p.perfume.marca }}</small>
+                    {% if p.en_oferta %}<span class="badge bg-danger">En oferta</span>{% endif %}
+                    {% if not p.activo or not p.perfume.activo %}<span class="badge bg-dark">Oculto en la tienda</span>{% endif %}
+                </td>
+                <td data-label="Disponibles">{% if p.unidades %}{{ p.unidades }}{% else %}<span class="badge bg-secondary">Agotado</span>{% endif %}</td>
+                <td data-label="Precio normal">${{ p.precio }}</td>
+                <td data-label="Precio de oferta">
+                    <form method="post" class="d-flex gap-2">
+                        {% csrf_token %}
+                        <input type="hidden" name="presentacion" value="{{ p.pk }}">
+                        <input type="number" name="precio_oferta" step="0.01" min="0.01" class="form-control form-control-sm" style="max-width:8rem"
+                               value="{{ p.valor|default_if_none:'' }}" placeholder="Sin oferta" aria-label="Precio de oferta de {{ p }}">
+                        <button class="btn btn-sm btn-primary">Guardar</button>
+                    </form>
+                    {% if p.error %}<div class="text-danger small">{{ p.error }}</div>{% endif %}
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-center text-muted py-4">No hay perfumes completos con existencia.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div></div>
+{% endblock %}

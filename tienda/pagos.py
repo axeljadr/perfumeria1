@@ -64,6 +64,17 @@ def crear_preferencia(pedido):
         }
         for item in pedido.items.all()
     ]
+    if pedido.descuento > 0:
+        # MP no acepta renglones negativos: se cobra un solo renglón ya descontado.
+        items = [
+            {
+                "id": pedido.folio,
+                "title": f"Pedido {pedido.folio} ({pedido.descuento_nombre})"[:250],
+                "quantity": 1,
+                "unit_price": float(pedido.subtotal - pedido.descuento),
+                "currency_id": "MXN",
+            }
+        ]
     if pedido.costo_envio > 0:
         items.append(
             {

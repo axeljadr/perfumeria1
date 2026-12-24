@@ -1,0 +1,2 @@
+<span class="badge {% if o.situacion == 'Activa' %}bg-success{% elif o.situacion == 'Programada' %}bg-info{% else %}bg-secondary{% endif %}">{{ o.situacion }}</span>
+{% if o.vigente_desde or o.vigente_hasta %}<br><small class="text-muted">{% if o.vigente_desde %}Desde {{ o.vigente_desde|date:"d/m/Y" }}{% endif %} {% if o.vigente_hasta %}Hasta {{ o.vigente_hasta|date:"d/m/Y" }}{% endif %}</small>{% endif %}

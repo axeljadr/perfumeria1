@@ -1,7 +1,7 @@
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.admin.views.decorators import staff_member_required
 from django.db.models import Q, Case, When, Value, BooleanField, Min, Prefetch, Count, Exists, F, OuterRef
-from .models import Perfume, FamiliaOlfativa, Acorde, Nota, Presentacion
+from .models import EN_OFERTA, Perfume, FamiliaOlfativa, Acorde, Nota, Presentacion, precio_venta_sql
 from .forms import PerfumeForm, FamiliaOlfativaForm, AcordeForm, NotaForm, PresentacionForm
 from contabilidad.servicios_inventario import ArticuloInventarioAmbiguo, unidades_disponibles
 from perfumeria.filtros import (
@@ -88,6 +88,7 @@ def _filtros_catalogo(request, hace_7_dias):
             Opciones("longevidad", "Longevidad", Perfume.LONGEVIDAD_CHOICES, campo="longevidad"),
             Opciones("estela", "Estela", Perfume.ESTELA_CHOICES, campo="estela"),
             Opciones("uso", "Uso", Perfume.USO_CHOICES, campo="uso"),
+            Interruptor("oferta", "En oferta", rapido=True),
             Interruptor("nuevo", "Novedades (últimos 7 días)", Q(creado_en__gte=hace_7_dias)),
         ],
         ordenes=[
@@ -104,11 +105,12 @@ def _filtros_catalogo(request, hace_7_dias):
 
 
 def _filtrar_por_presentacion(perfumes, filtros):
-    """Tipo, tamaño, precio y existencia deben cumplirse en la MISMA presentación."""
+    """Tipo, tamaño, precio, oferta y existencia deben cumplirse en la MISMA presentación."""
     tipos, tamanos = filtros["tipo"].valores, filtros["ml"].valores
     precio = filtros["precio"]
     disponibilidad = filtros["disponibilidad"].valores
-    if not (tipos or tamanos or precio.activo or len(disponibilidad) == 1):
+    oferta = filtros["oferta"].activo
+    if not (tipos or tamanos or precio.activo or oferta or len(disponibilidad) == 1):
         return perfumes
 
     candidatas = Presentacion.objects.filter(activo=True)
@@ -117,7 +119,11 @@ def _filtrar_por_presentacion(perfumes, filtros):
     if tamanos:
         candidatas = candidatas.filter(volumen_ml__in=tamanos)
     if precio.activo:
-        candidatas = candidatas.filter(precio.condicion("precio"))
+        candidatas = candidatas.annotate(precio_venta=precio_venta_sql()).filter(
+            precio.condicion("precio_venta")
+        )
+    if oferta:
+        candidatas = candidatas.filter(EN_OFERTA)
     if len(disponibilidad) == 1:
         unidades = unidades_disponibles(candidatas.select_related("inventario"))
         con_existencia = [pk for pk, cantidad in unidades.items() if cantidad > 0]
@@ -142,7 +148,7 @@ def catalogo(request):
             to_attr="presentaciones_activas",
         )
     ).annotate(
-        precio_desde=Min("presentaciones__precio", filter=Q(presentaciones__activo=True)),
+        precio_desde=Min(precio_venta_sql("presentaciones__"), filter=Q(presentaciones__activo=True)),
         es_nuevo=Case(
             When(creado_en__gte=hace_7_dias, then=Value(True)),
             default=Value(False),
@@ -158,6 +164,9 @@ def catalogo(request):
     for perfume in page_obj:
         perfume.foto_card = _foto(perfume, ancho=600, alto=750)
         perfume.hay_disponible = any(unidades[p.pk] for p in perfume.presentaciones_activas)
+        perfume.oferta = next(
+            (p for p in perfume.presentaciones_activas if p.en_oferta and unidades[p.pk]), None
+        )
 
     return render(
         request,
@@ -553,7 +562,8 @@ def api_buscar_perfumes(request):
         serializar = lambda p: {
             "id": p.id,
             "ml": p.volumen_ml,
-            "precio": float(p.precio),
+            "precio": float(p.precio_final),
+            "precio_antes": float(p.precio) if p.en_oferta else None,
             "stock": unidades[p.pk],
             "tipo": p.get_tipo_display(),
         }
@@ -633,7 +643,8 @@ def api_detalle_perfume(request, pk):
                     "id": p.id,
                     "tipo": p.get_tipo_display(),
                     "ml": p.volumen_ml,
-                    "precio": float(p.precio),
+                    "precio": float(p.precio_final),
+                    "precio_antes": float(p.precio) if p.en_oferta else None,
                     "disponible": p.stock > 0,
                 }
                 for p in pres

@@ -20,11 +20,11 @@ class LineaCarrito:
 
     @property
     def precio(self):
-        return self.presentacion.precio
+        return self.presentacion.precio_final
 
     @property
     def subtotal(self):
-        return self.presentacion.precio * self.cantidad
+        return self.precio * self.cantidad
 
     @property
     def sin_stock_suficiente(self):

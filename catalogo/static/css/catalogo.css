@@ -181,6 +181,14 @@
     font-size: var(--t-xs);
 }
 
+.tarjeta-oferta s {
+    color: var(--c-texto-suave);
+}
+
+.tarjeta-oferta strong {
+    color: var(--c-rojo);
+}
+
 .btn-vista-rapida {
     position: absolute;
     top: var(--e-2);

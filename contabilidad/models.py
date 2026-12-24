@@ -393,20 +393,160 @@ class PresentacionInsumo(models.Model):
         return f"{self.presentacion} → {self.inventario.nombre} x{self.cantidad}"
 
 
-class Promocion(models.Model):
-    TIPO_CHOICES = [
-        ("por_monto", "Muestra por cada X de compra"),
-        ("por_original", "Decant por cada perfume original"),
-    ]
-    nombre = models.CharField(max_length=100)
-    tipo = models.CharField(max_length=20, choices=TIPO_CHOICES)
-    monto_base = models.DecimalField(
-        max_digits=10, decimal_places=2, default=200, help_text='Solo para "por monto".'
-    )
-    ml_regalo = models.DecimalField(max_digits=6, decimal_places=2)
+class VigenciaQuerySet(models.QuerySet):
+    def vigentes(self, hoy=None):
+        hoy = hoy or timezone.localdate()
+        return self.filter(
+            models.Q(vigente_desde=None) | models.Q(vigente_desde__lte=hoy),
+            models.Q(vigente_hasta=None) | models.Q(vigente_hasta__gte=hoy),
+            activa=True,
+        )
+
+
+class Vigencia(models.Model):
     activa = models.BooleanField(default=True)
     vigente_desde = models.DateField(null=True, blank=True)
     vigente_hasta = models.DateField(null=True, blank=True)
 
+    objects = VigenciaQuerySet.as_manager()
+
+    class Meta:
+        abstract = True
+
+    @property
+    def situacion(self):
+        hoy = timezone.localdate()
+        if not self.activa:
+            return "Pausada"
+        if self.vigente_desde and hoy < self.vigente_desde:
+            return "Programada"
+        if self.vigente_hasta and hoy > self.vigente_hasta:
+            return "Terminada"
+        return "Activa"
+
+
+class Promocion(Vigencia):
+    TIPO_CHOICES = [
+        ("por_monto", "Muestra por cada X de compra"),
+        ("por_original", "Decant por cada perfume original"),
+        ("descuento_total", "Descuento por total del pedido"),
+        ("descuento_perfume", "Descuento a perfumes elegidos"),
+    ]
+    TIPOS_REGALO = ("por_monto", "por_original")
+
+    nombre = models.CharField(max_length=100, help_text="Así la verá el cliente.")
+    tipo = models.CharField(max_length=20, choices=TIPO_CHOICES)
+    monto_base = models.DecimalField(
+        "Monto de compra",
+        max_digits=10,
+        decimal_places=2,
+        default=200,
+        help_text="Regalo: uno por cada múltiplo de este monto. Descuento: compra mínima.",
+    )
+    ml_regalo = models.DecimalField("ml de cada regalo", max_digits=6, decimal_places=2, default=2)
+    cantidad_regalos = models.PositiveSmallIntegerField(
+        "Regalos cada vez", default=1, help_text="Cuántos decants se dan cada vez que se cumple."
+    )
+    maximo_regalos = models.PositiveSmallIntegerField(
+        "Máximo de regalos por pedido", null=True, blank=True, help_text="Vacío = sin límite."
+    )
+    perfume_regalo = models.ForeignKey(
+        Perfume,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        verbose_name="Aroma del regalo",
+        help_text="Vacío = lo elige el cliente en el carrito.",
+    )
+    descuento_tipo = models.CharField(
+        "Descuento en",
+        max_length=10,
+        choices=[("porcentaje", "Porcentaje (%)"), ("pesos", "Pesos ($)")],
+        default="porcentaje",
+    )
+    descuento_valor = models.DecimalField(
+        "Descuento", max_digits=10, decimal_places=2, null=True, blank=True
+    )
+    perfumes = models.ManyToManyField(
+        Perfume, blank=True, related_name="promociones", verbose_name="Perfumes con descuento"
+    )
+
     def __str__(self):
-        return f"{self.nombre} ({self.ml_regalo} ml)"
+        return self.nombre
+
+    @property
+    def es_regalo(self):
+        return self.tipo in self.TIPOS_REGALO
+
+    @property
+    def resumen(self):
+        monto = f"${self.monto_base:,.2f}"
+        if self.es_regalo:
+            regalo = f"{self.cantidad_regalos} decant(s) de {self.ml_regalo.normalize():f} ml"
+            cada = f"cada {monto}" if self.tipo == "por_monto" else "cada perfume completo"
+            tope = f", máximo {self.maximo_regalos}" if self.maximo_regalos else ""
+            return f"{regalo} por {cada}{tope}"
+        if self.tipo == "descuento_perfume":
+            return f"{self.descuento_valor.normalize():f}% en perfumes elegidos"
+        if self.descuento_tipo == "pesos":
+            return f"${self.descuento_valor:,.2f} de descuento desde {monto}"
+        return f"{self.descuento_valor.normalize():f}% de descuento desde {monto}"
+
+
+class RegaloPedido(models.Model):
+    """Un decant de regalo dentro de un pedido (web o manual), congelado al crearlo."""
+
+    pedido_online = models.ForeignKey(
+        "tienda.PedidoOnline", null=True, on_delete=models.CASCADE, related_name="regalos"
+    )
+    pedido_apartado = models.ForeignKey(
+        "apartados.PedidoApartado", null=True, on_delete=models.CASCADE, related_name="regalos"
+    )
+    promocion = models.ForeignKey(Promocion, null=True, on_delete=models.SET_NULL, related_name="+")
+    nombre = models.CharField(max_length=100)
+    ml = models.DecimalField(max_digits=6, decimal_places=2)
+    perfume = models.ForeignKey(
+        Perfume, null=True, on_delete=models.SET_NULL, related_name="+", help_text="Vacío = por elegir."
+    )
+    surtido = models.BooleanField(default=False, help_text="Ya se descontó del inventario.")
+
+    class Meta:
+        ordering = ["pk"]
+
+    def __str__(self):
+        return f"{self.perfume or 'Aroma por elegir'} · {self.ml.normalize():f} ml"
+
+    @property
+    def pedido(self):
+        return self.pedido_online or self.pedido_apartado
+
+    @property
+    def editable(self):
+        """Se puede cambiar el aroma mientras el pedido esté confirmado y no haya salido."""
+        if self.pedido_online_id:
+            return self.pedido_online.estado in ("pagado", "preparando")
+        return self.pedido_apartado.estado in ("abierto", "liquidado")
+
+
+class Aviso(Vigencia):
+    TIPO_CHOICES = [
+        ("banner", "Banner (arriba del catálogo)"),
+        ("importante", "Importante (en toda la tienda)"),
+    ]
+    tipo = models.CharField(max_length=10, choices=TIPO_CHOICES, default="banner")
+    titulo = models.CharField("Título", max_length=100)
+    texto = models.CharField(max_length=300, blank=True)
+    imagen = models.ImageField(
+        upload_to="avisos/", blank=True, null=True, help_text="Solo se muestra en los banners."
+    )
+    enlace = models.CharField(
+        max_length=300, blank=True, help_text="Opcional. Ej.: /?oferta=1 o https://…"
+    )
+    orden = models.PositiveSmallIntegerField(default=0, help_text="Los números menores salen primero.")
+
+    class Meta:
+        ordering = ["orden", "-pk"]
+
+    def __str__(self):
+        return self.titulo

@@ -17,6 +17,7 @@ function initBuscadorPerfumes(contenedor, opciones) {
     const html = lista.map((p) => {
       const clase = `pf-opcion ${p.stock <= 0 ? 'agotado' : ''}`;
       const cuerpo = `<span class="ml">${esc(p.ml)} ml</span>
+                      ${p.precio_antes ? `<span class="pf-tachado">${dinero(p.precio_antes)}</span>` : ''}
                       <span class="precio">${dinero(p.precio)}</span>`;
       return modoSeleccion
         ? `<button type="button" class="${clase}" data-perfume="${perfume.id}" data-pres="${p.id}">${cuerpo}</button>`

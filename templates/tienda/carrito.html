@@ -27,7 +27,7 @@
                     <p class="t-linea-nombre">
                         <a href="{% url 'detalle_perfume' l.presentacion.perfume.pk %}">{{ l.presentacion.perfume.nombre }}</a>
                     </p>
-                    <div class="t-linea-meta">{{ l.presentacion.perfume.marca }} · {{ l.presentacion.get_tipo_display }} {{ l.presentacion.volumen_ml }} ml · ${{ l.precio|floatformat:2 }} c/u</div>
+                    <div class="t-linea-meta">{{ l.presentacion.perfume.marca }} · {{ l.presentacion.get_tipo_display }} {{ l.presentacion.volumen_ml }} ml · {% if l.presentacion.en_oferta %}<s>${{ l.presentacion.precio|floatformat:2 }}</s> {% endif %}${{ l.precio|floatformat:2 }} c/u</div>
                     <form class="t-cantidad" method="post" action="{% url 'tienda:carrito_actualizar' %}">
                         {% csrf_token %}
                         <input type="hidden" name="presentacion_id" value="{{ l.presentacion.pk }}">
@@ -57,6 +57,28 @@
             <span>Subtotal</span>
             <span class="t-num">${{ subtotal|floatformat:2 }}</span>
         </div>
+        {% if promos.descuento %}
+        <div class="t-resumen-fila"><span>{{ promos.descuento_nombre }}</span><span class="t-num">−${{ promos.descuento|floatformat:2 }}</span></div>
+        <div class="t-resumen-fila t-resumen-total"><span>Con descuento</span><span class="t-num">${{ promos.neto|floatformat:2 }}</span></div>
+        {% endif %}
+        {% if regalos %}
+        <form method="post" action="{% url 'tienda:carrito_regalos' %}">
+            {% csrf_token %}
+            {% for r in regalos %}
+            <div class="t-regalo">
+                <strong>{{ r.promo.nombre }}</strong><br>
+                <span class="t-muted">{{ r.cantidad }} decant{{ r.cantidad|pluralize }} de {{ r.promo.ml_regalo|floatformat }} ml de regalo{% if r.promo.perfume_regalo %}: {{ r.promo.perfume_regalo }}{% endif %}</span>
+                {% if r.opciones %}{% for elegido in r.elegidos %}
+                <select name="regalo_{{ r.promo.pk }}" aria-label="Aroma del regalo {{ forloop.counter }}" onchange="this.form.requestSubmit()">
+                    <option value="">Elige el aroma {{ forloop.counter }}</option>
+                    {% for p in r.opciones %}<option value="{{ p.pk }}" {% if p.pk == elegido %}selected{% endif %}>{{ p }}</option>{% endfor %}
+                </select>
+                {% endfor %}{% elif not r.promo.perfume_regalo %}<br><span class="t-muted">Te contactamos para elegir el aroma.</span>{% endif %}
+            </div>
+            {% endfor %}
+            <noscript><button class="t-link-btn" type="submit">Guardar aromas</button></noscript>
+        </form>
+        {% endif %}
         <p class="t-muted">El envío se calcula con tu dirección en el siguiente paso.</p>
         {% if not tienda_abierta %}
         <div class="t-aviso t-aviso--warning">La tienda en línea está cerrada temporalmente.</div>

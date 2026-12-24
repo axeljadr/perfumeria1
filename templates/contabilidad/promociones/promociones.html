@@ -1,0 +1,30 @@
+{% extends 'contabilidad/base_contabilidad.html' %}
+{% block page_title %}Promociones{% endblock %}
+{% block acciones %}<a class="btn btn-primary" href="{% url 'contabilidad:promocion_create' %}">Nueva promoción</a>{% endblock %}
+
+{% block content %}
+<p class="text-muted">Se aplican solas a pedidos web y manuales mientras estén activas. Los descuentos no se acumulan: se usa el que más le conviene al cliente. Los regalos sí se suman.</p>
+<div class="card"><div class="card-body p-0 table-responsive">
+    <table class="table table-hover tabla--tarjetas mb-0">
+        <thead><tr><th>Promoción</th><th>Qué da</th><th>Estado</th><th></th></tr></thead>
+        <tbody>
+            {% for o in promociones %}
+            <tr>
+                <td class="td-principal"><strong>{{ o.nombre }}</strong></td>
+                <td data-label="Qué da">{{ o.resumen }}{% if o.es_regalo %}<br><small class="text-muted">Aroma: {{ o.perfume_regalo|default:"lo elige el cliente" }}</small>{% endif %}</td>
+                <td data-label="Estado">{% include 'contabilidad/promociones/_estado.html' %}</td>
+                <td data-label="">
+                    <form method="post" action="{% url 'contabilidad:promocion_alternar' o.pk %}" class="d-flex gap-2">
+                        {% csrf_token %}
+                        <a class="btn btn-sm btn-outline-primary" href="{% url 'contabilidad:promocion_update' o.pk %}">Editar</a>
+                        <button class="btn btn-sm btn-outline-secondary">{% if o.activa %}Pausar{% else %}Activar{% endif %}</button>
+                    </form>
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-center text-muted py-4">Aún no hay promociones.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div></div>
+{% endblock %}

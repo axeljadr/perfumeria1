@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
     <link rel="stylesheet" href="{% static 'css/sistema.css' %}">
     <link rel="stylesheet" href="{% static 'css/base.css' %}">
-    <link rel="stylesheet" href="{% static 'css/tienda.css' %}">
+    <link rel="stylesheet" href="{% static 'css/tienda.css' %}?v=2">
     <link rel="stylesheet" href="{% static 'css/filtros.css' %}?v=1">
     {% block extra_css %}{% endblock %}
 </head>
@@ -37,6 +37,7 @@
 
             <nav class="nav-escritorio" aria-label="Principal">
                 <a href="{% url 'catalogo' %}" {% if request.resolver_match.url_name == 'catalogo' %}aria-current="page"{% endif %}>Catálogo</a>
+                <a href="{% url 'catalogo' %}?oferta=1&amp;disponibilidad=existencia">Ofertas</a>
                 <a href="{% url 'tienda:legal' 'envios' %}">Envíos</a>
                 {% if request.user.is_staff %}
                 <a href="{% url 'apartados:lista_pedidos' %}">Pedidos</a>
@@ -65,6 +66,7 @@
 
         <nav class="drawer-seccion" aria-label="Tienda">
             <a href="{% url 'catalogo' %}">Catálogo</a>
+            <a href="{% url 'catalogo' %}?oferta=1&amp;disponibilidad=existencia">Ofertas</a>
             <a href="{% url 'tienda:carrito' %}">Carrito{% if carrito_total_piezas %} <span class="badge badge--dorado">{{ carrito_total_piezas }}</span>{% endif %}</a>
             <a href="{% url 'tienda:legal' 'envios' %}">Envíos</a>
             <a href="{% url 'tienda:legal' 'devoluciones' %}">Cambios y devoluciones</a>
@@ -89,6 +91,13 @@
         </nav>
         {% endif %}
     </aside>
+
+    {% for a in avisos_importantes %}
+    <div class="aviso-tienda" role="note">
+        <strong>{{ a.titulo }}</strong>{% if a.texto %} {{ a.texto }}{% endif %}
+        {% if a.enlace %}<a href="{{ a.enlace }}">Ver más</a>{% endif %}
+    </div>
+    {% endfor %}
 
     {% if messages %}
     <div class="mensajes" role="status">
@@ -121,7 +130,7 @@
         </div>
     </footer>
 
-    <script src="{% static 'js/main.js' %}"></script>
+    <script src="{% static 'js/main.js' %}?v=2"></script>
     <script src="{% static 'js/base.js' %}"></script>
     <script>window.TIENDA_URL_CARRITO = "{% url 'tienda:carrito' %}";</script>
     <script src="{% static 'js/tienda.js' %}"></script>

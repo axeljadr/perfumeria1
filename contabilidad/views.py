@@ -730,9 +730,9 @@ def lista_precios_pdf(request):
             if p.tipo == 'decant':
                 ml = _extraer_ml(p.volumen_ml)
                 if ml in precios_decant:
-                    precios_decant[ml] = p.precio
+                    precios_decant[ml] = p.precio_final
             elif p.tipo == 'original':
-                precio_original = p.precio
+                precio_original = p.precio_final
 
         filas.append({
             'nombre': f'{perfume.marca} - {perfume.nombre}',
@@ -1468,7 +1468,7 @@ def inventario_ajuste(request, pk=None):
 def inventario_historial(request):
     en_uso = MovimientoInventario.objects.order_by()
     motivos = en_uso.values_list("motivo", flat=True).distinct()
-    referencias = {"compra": "Compra", "pedido": "Pedido apartado", "pedido_online": "Pedido web"}
+    referencias = {"compra": "Compra", "pedido": "Pedido apartado", "pedido_online": "Pedido web", "regalo": "Regalo de promoción"}
     filtros = ConjuntoFiltros(
         request,
         [

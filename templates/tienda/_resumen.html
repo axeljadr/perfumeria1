@@ -1,4 +1,4 @@
-{# Resumen lateral del checkout. Espera: lineas, subtotal. #}
+{# Resumen lateral del checkout. Espera: lineas, subtotal, promos. #}
 <aside class="t-card t-resumen" aria-label="Resumen del pedido">
     <h3>Tu pedido</h3>
     {% for l in lineas %}
@@ -11,5 +11,11 @@
         <span>Subtotal</span>
         <span class="t-num">${{ subtotal|floatformat:2 }}</span>
     </div>
+    {% if promos.descuento %}
+    <div class="t-resumen-fila"><span>{{ promos.descuento_nombre }}</span><span class="t-num">−${{ promos.descuento|floatformat:2 }}</span></div>
+    {% endif %}
+    {% for promo, cantidad in promos.regalos %}
+    <div class="t-resumen-fila"><span>{{ cantidad }} × decant {{ promo.ml_regalo|floatformat }} ml <span class="t-muted">{{ promo.nombre }}</span></span><span class="t-gratis">Regalo</span></div>
+    {% endfor %}
     <p class="t-muted"><a href="{% url 'tienda:carrito' %}">Editar carrito</a></p>
 </aside>

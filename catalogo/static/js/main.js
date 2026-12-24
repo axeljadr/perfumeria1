@@ -9,8 +9,12 @@ function seleccionarPresentacion(btn) {
   const precio = btn.dataset.precio;
   const stock = parseInt(btn.dataset.stock);
 
-  document.getElementById("precio-display").textContent =
-    `$${parseFloat(precio).toLocaleString("es-MX", { minimumFractionDigits: 2 })}`;
+  const dinero = (n) =>
+    `$${parseFloat(n).toLocaleString("es-MX", { minimumFractionDigits: 2 })}`;
+  document.getElementById("precio-display").textContent = dinero(precio);
+  const antes = document.getElementById("precio-antes");
+  antes.hidden = !btn.dataset.antes;
+  if (btn.dataset.antes) antes.textContent = dinero(btn.dataset.antes);
   document.getElementById("stock-display").textContent =
     stock > 0 ? "En stock" : "Disponible por pedido";
 }

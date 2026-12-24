@@ -94,12 +94,14 @@
                 {% endif %}
                 {% endfor %}
             </ul>
+            {% if pedido.estado != 'cancelado' %}{% include 'regalos/_lista.html' %}{% endif %}
         </section>
 
         <aside class="pedido-pub-lateral">
             <section class="card" aria-labelledby="titulo-pago">
                 <h2 id="titulo-pago">Resumen de pago</h2>
                 <dl class="pedido-pub-pago">
+                    {% if pedido.descuento %}<div><dt>{{ pedido.descuento_nombre }}</dt><dd class="num">−${{ pedido.descuento|floatformat:"2g" }}</dd></div>{% endif %}
                     <div><dt>Total del pedido</dt><dd class="num">${{ total|floatformat:"2g" }}</dd></div>
                     <div><dt>Pagado</dt><dd class="num">${{ pagado|floatformat:"2g" }}</dd></div>
                     {% if pedido.estado != 'cancelado' %}

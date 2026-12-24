@@ -1,5 +1,6 @@
 from django.db import models
 from decimal import Decimal
+from django.db.models.functions import Coalesce, Least
 import colorsys
 from cloudinary.models import CloudinaryField
 from PIL import Image
@@ -202,6 +203,15 @@ class ImagenPerfume(models.Model):
         return f"{self.perfume.nombre} - {self.tipo}"
     
 
+# Una oferta solo cuenta si es menor al precio normal.
+EN_OFERTA = models.Q(precio_oferta__lt=models.F("precio"))
+
+
+def precio_venta_sql(prefijo=""):
+    """Equivalente en SQL de `Presentacion.precio_final`."""
+    return Least(Coalesce(f"{prefijo}precio_oferta", f"{prefijo}precio"), f"{prefijo}precio")
+
+
 class Presentacion(models.Model):
     TIPO_CHOICES = [
         ('decant', 'Decant'),
@@ -215,6 +225,9 @@ class Presentacion(models.Model):
     tipo = models.CharField(max_length=20, choices=TIPO_CHOICES)
     volumen_ml = models.CharField(max_length=20)
     precio = models.DecimalField(max_digits=10, decimal_places=2)
+    precio_oferta = models.DecimalField(
+        "Precio de oferta", max_digits=10, decimal_places=2, null=True, blank=True
+    )
     activo = models.BooleanField(default=True)
     precio_automatico = models.BooleanField(default=False, blank=True, null=True)
     inventario = models.ForeignKey(
@@ -225,6 +238,15 @@ class Presentacion(models.Model):
         related_name="presentaciones",
         verbose_name="Artículo de inventario",
     )
+
+    @property
+    def en_oferta(self):
+        return self.precio_oferta is not None and self.precio_oferta < self.precio
+
+    @property
+    def precio_final(self):
+        """Lo que paga el cliente: la oferta si existe, si no el precio normal."""
+        return self.precio_oferta if self.en_oferta else self.precio
 
     def stock_disponible(self):
         """Unidades vendibles calculadas desde el inventario relacionado."""

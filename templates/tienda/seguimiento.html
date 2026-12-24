@@ -38,11 +38,13 @@
                         <td class="derecha t-num">${{ item.subtotal|floatformat:2 }}</td>
                     </tr>
                     {% endfor %}
+                    {% if pedido.descuento %}<tr><td colspan="2">{{ pedido.descuento_nombre }}</td><td class="derecha t-num">−${{ pedido.descuento|floatformat:2 }}</td></tr>{% endif %}
                     <tr><td colspan="2">Envío ({{ pedido.get_metodo_envio_display }})</td><td class="derecha t-num">{% if pedido.costo_envio %}${{ pedido.costo_envio|floatformat:2 }}{% else %}Gratis{% endif %}</td></tr>
                     <tr><th colspan="2">Total</th><th class="derecha t-num">${{ pedido.total|floatformat:2 }}</th></tr>
                 </tbody>
             </table>
         </div>
+        {% include 'regalos/_lista.html' %}
     </section>
 
     <aside class="t-card t-resumen">

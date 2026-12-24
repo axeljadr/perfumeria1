@@ -79,6 +79,12 @@ function initVistaRapida(opciones) {
     function seleccionar(i) {
       const x = pres[i];
       precio.textContent = dinero(x.precio);
+      if (x.precio_antes) {
+        const antes = document.createElement('s');
+        antes.textContent = dinero(x.precio_antes);
+        antes.style.cssText = 'margin-left:.5rem;font-size:.7em;opacity:.65';
+        precio.append(antes);
+      }
       estado.textContent = `${x.tipo} · ${x.disponible ? 'Disponible' : 'Por pedido'}`;
       estado.classList.toggle('pedido', !x.disponible);
       const form = cuerpo.querySelector('.vr-agregar');

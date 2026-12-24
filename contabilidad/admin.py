@@ -3,7 +3,6 @@ from .models import (
     MovimientoInventario,
     ReservaInventario,
     PresentacionInsumo,
-    Promocion,
 )
 
 
@@ -41,4 +40,4 @@ class ReservaAdmin(admin.ModelAdmin):
 
 
 admin.site.register(PresentacionInsumo)
-admin.site.register(Promocion)
+

@@ -5,7 +5,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/buscador_perfumes.css' %}">
-<link rel="stylesheet" href="{% static 'css/catalogo.css' %}?v=4">
+<link rel="stylesheet" href="{% static 'css/catalogo.css' %}?v=5">
 <link rel="stylesheet" href="{% static 'css/vista_rapida.css' %}?v=3">
 {% endblock %}
 
@@ -16,6 +16,17 @@
         <h1>Fragancias que se quedan</h1>
         <p class="texto-suave">Originales y decants para probar antes de comprar la botella. Envíos a todo México.</p>
     </section>
+
+    {% if avisos_banner %}
+    <section class="banners" aria-label="Promociones y avisos">
+        {% for a in avisos_banner %}
+        <{% if a.enlace %}a href="{{ a.enlace }}"{% else %}div{% endif %} class="banner">
+            {% if a.imagen %}<img src="{{ a.imagen.url }}" alt="">{% endif %}
+            <div class="banner-texto"><strong>{{ a.titulo }}</strong>{% if a.texto %}{{ a.texto }}{% endif %}</div>
+        </{% if a.enlace %}a{% else %}div{% endif %}>
+        {% endfor %}
+    </section>
+    {% endif %}
 
     <div class="catalogo-barra">
         {% include 'filtros/panel.html' %}
@@ -41,6 +52,7 @@
                     <div class="tarjeta-sin-imagen" aria-hidden="true">{{ perfume.nombre|slice:":1" }}</div>
                     {% endif %}
                     <div class="tarjeta-etiquetas">
+                        {% if perfume.oferta %}<span class="badge badge--rojo">Oferta</span>{% endif %}
                         {% if perfume.es_nuevo %}<span class="badge badge--dorado">Nuevo</span>{% endif %}
                         {% if perfume.presentaciones_activas and not perfume.hay_disponible %}<span class="badge">Por pedido</span>{% endif %}
                     </div>
@@ -52,6 +64,9 @@
                     {% if perfume.precio_desde is not None %}
                     <p class="tarjeta-precio"><span>Desde</span> <strong class="num">${{ perfume.precio_desde|floatformat:2 }}</strong></p>
                     {% endif %}
+                    {% with o=perfume.oferta %}{% if o %}
+                    <p class="tarjeta-precio tarjeta-oferta"><span>{{ o.get_tipo_display }} {{ o.volumen_ml }} ml</span> <s class="num">${{ o.precio|floatformat:2 }}</s> <strong class="num">${{ o.precio_final|floatformat:2 }}</strong></p>
+                    {% endif %}{% endwith %}
                 </div>
             </a>
             <button type="button" class="btn-vista-rapida" data-id="{{ perfume.pk }}"
@@ -82,14 +97,14 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/buscador_perfumes.js' %}"></script>
+<script src="{% static 'js/buscador_perfumes.js' %}?v=2"></script>
 <script>
     initBuscadorPerfumes(document.querySelector('.pf-buscador'), {
         url: "{% url 'api_buscar_perfumes' %}"
     });
 </script>
 {% url 'api_detalle_perfume' 0 as vr_url %}
-<script src="{% static 'js/vista_rapida.js' %}?v=3"></script>
+<script src="{% static 'js/vista_rapida.js' %}?v=4"></script>
 <script>
     initVistaRapida({
         urlBase: "{{ vr_url }}".replace('/0/', '/__ID__/'),

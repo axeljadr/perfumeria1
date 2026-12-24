@@ -48,7 +48,7 @@
                         </span>
                     </td>
                     <td>{{ p.volumen_ml }} ml</td>
-                    <td><strong>${{ p.precio }}</strong></td>
+                    <td><strong>${{ p.precio }}</strong>{% if p.en_oferta %}<br><small class="text-danger">Oferta ${{ p.precio_oferta }}</small>{% endif %}</td>
                     <td>
                         {% with d=p.unidades %}
                         <span class="badge {% if d > 0 %}bg-success{% else %}bg-danger{% endif %}">{{ d }}</span>

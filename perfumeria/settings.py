@@ -134,6 +134,7 @@ STATIC_ROOT = BASE_DIR / 'static'
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 TEMPLATES[0]["OPTIONS"]["context_processors"] += [
+    "contabilidad.context_processors.avisos",  # banners y avisos vigentes
     "tienda.context_processors.carrito",   # contador del carrito en la navbar
 ]
 WHITENOISE_MANIFEST_STRICT = False

@@ -41,6 +41,11 @@
             <a href="{% url 'contabilidad:movimiento_list' %}" class="{% if 'movimiento' in u and 'inventario' not in u %}activo{% endif %}"><i class="fas fa-coins" aria-hidden="true"></i> Movimientos</a>
             <a href="{% url 'contabilidad:presentacion_list' %}" class="{% if 'presentacion' in u or 'lista_precios' in u %}activo{% endif %}"><i class="fas fa-tags" aria-hidden="true"></i> Presentaciones y precios</a>
 
+            <p class="g-nav-grupo">Promoción</p>
+            <a href="{% url 'contabilidad:ofertas' %}" class="{% if u == 'ofertas' %}activo{% endif %}"><i class="fas fa-percent" aria-hidden="true"></i> Ofertas</a>
+            <a href="{% url 'contabilidad:promocion_list' %}" class="{% if 'promocion' in u %}activo{% endif %}"><i class="fas fa-gift" aria-hidden="true"></i> Promociones</a>
+            <a href="{% url 'contabilidad:aviso_list' %}" class="{% if 'aviso' in u %}activo{% endif %}"><i class="fas fa-bullhorn" aria-hidden="true"></i> Avisos</a>
+
             <p class="g-nav-grupo">Pedidos</p>
             <a href="{% url 'apartados:lista_pedidos' %}"><i class="fas fa-receipt" aria-hidden="true"></i> Pedidos</a>
             <a href="{% url 'apartados:por_surtir' %}"><i class="fas fa-truck-ramp-box" aria-hidden="true"></i> Por surtir</a>

@@ -38,18 +38,19 @@
             <div class="presentaciones-opciones" role="group" aria-labelledby="etiqueta-presentacion">
                 {% for p in presentaciones %}
                 <button type="button" class="btn-presentacion {% if forloop.first %}activo{% endif %}"
-                        data-id="{{ p.pk }}" data-precio="{{ p.precio }}" data-stock="{{ p.stock }}"
+                        data-id="{{ p.pk }}" data-precio="{{ p.precio_final }}" data-antes="{% if p.en_oferta %}{{ p.precio }}{% endif %}" data-stock="{{ p.stock }}"
                         aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}"
                         onclick="seleccionarPresentacion(this)">
                     <span class="pres-nombre">{{ p.volumen_ml }} ml</span>
-                    <span class="pres-tipo">{{ p.get_tipo_display }}{% if not p.disponible %} · por pedido{% endif %}</span>
+                    <span class="pres-tipo">{{ p.get_tipo_display }}{% if p.en_oferta %} · oferta{% endif %}{% if not p.disponible %} · por pedido{% endif %}</span>
                 </button>
                 {% endfor %}
             </div>
 
             <div class="barra-compra">
                 <div class="barra-compra-precio">
-                    <span id="precio-display" class="num">${{ presentaciones.0.precio|floatformat:2 }}</span>
+                    <span id="precio-display" class="num">${{ presentaciones.0.precio_final|floatformat:2 }}</span>
+                    <s id="precio-antes" class="num texto-suave" {% if not presentaciones.0.en_oferta %}hidden{% endif %}>${{ presentaciones.0.precio|floatformat:2 }}</s>
                     <span id="stock-display" class="detalle-stock">{% if presentaciones.0.disponible %}En stock{% else %}Disponible por pedido{% endif %}</span>
                 </div>
                 <form class="barra-compra-form" method="post" action="{% url 'tienda:carrito_agregar' %}" data-agregar-carrito data-sincronizar>
@@ -141,7 +142,7 @@
                 {% for p in presentaciones_admin %}
                 <li class="admin-item">
                     <div>
-                        <strong>{{ p.get_tipo_display }} {{ p.volumen_ml }} ml</strong> · <span class="num">${{ p.precio|floatformat:2 }}</span>
+                        <strong>{{ p.get_tipo_display }} {{ p.volumen_ml }} ml</strong> · <span class="num">${{ p.precio|floatformat:2 }}</span>{% if p.en_oferta %} · oferta <span class="num">${{ p.precio_oferta|floatformat:2 }}</span>{% endif %}
                         <div class="texto-suave">
                             {% if p.disponible %}{{ p.stock }} en stock{% else %}Sin stock{% endif %}
                             {% with ap=p.apartados_activos %}{% if ap %} · {{ ap }} apartado{{ ap|pluralize }}{% endif %}{% endwith %}

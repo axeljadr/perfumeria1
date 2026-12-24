@@ -3,13 +3,15 @@ import logging
 
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Exists, OuterRef, Q, Sum
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 from django_ratelimit.decorators import ratelimit
 
+from contabilidad import promociones
+from contabilidad.models import RegaloPedido
 from contabilidad.servicios_inventario import ArticuloInventarioAmbiguo, SinExistencia
 from perfumeria.filtros import (
     Busqueda,
@@ -32,6 +34,7 @@ logger = logging.getLogger(__name__)
 
 SESSION_CHECKOUT = "checkout_tienda"
 SESSION_PEDIDO_PENDIENTE = "pedido_online_pendiente"
+SESSION_AROMAS = "aromas_regalo"
 
 
 def obtener_ip_cliente(group, request):
@@ -56,15 +59,55 @@ def _entero(valor, default=0):
 
 
 # ================================================================ Carrito
+def _promos(lineas):
+    return promociones.calcular((l.presentacion, l.cantidad, l.precio) for l in lineas)
+
+
+def _aromas(request):
+    """{promocion_id: [perfume_id | None]} elegidos en el carrito."""
+    return {int(pk): ids for pk, ids in request.session.get(SESSION_AROMAS, {}).items()}
+
+
+def _regalos_del_carrito(request, promos):
+    """Lo que necesita la plantilla para mostrar cada regalo y dejar elegir su aroma."""
+    aromas, regalos = _aromas(request), []
+    for promo, cantidad in promos.regalos:
+        elegidos = (aromas.get(promo.pk, []) + [None] * cantidad)[:cantidad]
+        regalos.append(
+            {
+                "promo": promo,
+                "cantidad": cantidad,
+                "elegidos": elegidos,
+                "opciones": []
+                if promo.perfume_regalo_id
+                else list(promociones.perfumes_para_regalo(promo.ml_regalo).values()),
+            }
+        )
+    return regalos
+
+
+@require_POST
+def carrito_regalos(request):
+    aromas = {}
+    for promo, cantidad in _promos(Carrito(request).lineas()).regalos:
+        if promo.perfume_regalo_id:
+            continue
+        validos = promociones.perfumes_para_regalo(promo.ml_regalo)
+        enviados = [_entero(v) for v in request.POST.getlist(f"regalo_{promo.pk}")[:cantidad]]
+        aromas[str(promo.pk)] = [pk if pk in validos else None for pk in enviados]
+    request.session[SESSION_AROMAS] = aromas
+    return redirect("tienda:carrito")
+
+
 @ensure_csrf_cookie
 def carrito_ver(request):
     carrito = Carrito(request)
     lineas = carrito.lineas()
     conf = ConfiguracionTienda.get_config()
-    subtotal = Carrito.subtotal(lineas)
+    promos = _promos(lineas)
     faltante_envio_gratis = (
-        conf.envio_gratis_desde - subtotal
-        if conf.envio_gratis_desde and subtotal < conf.envio_gratis_desde
+        conf.envio_gratis_desde - promos.neto
+        if conf.envio_gratis_desde and promos.neto < conf.envio_gratis_desde
         else None
     )
     return render(
@@ -72,7 +115,9 @@ def carrito_ver(request):
         "tienda/carrito.html",
         {
             "lineas": lineas,
-            "subtotal": subtotal,
+            "subtotal": promos.subtotal,
+            "promos": promos,
+            "regalos": _regalos_del_carrito(request, promos),
             "hay_problemas": any(l.sin_stock_suficiente for l in lineas),
             "faltante_envio_gratis": faltante_envio_gratis,
             "tienda_abierta": conf.tienda_abierta,
@@ -157,14 +202,14 @@ def checkout(request):
     carrito, lineas, respuesta = _validar_carrito_para_checkout(request)
     if respuesta:
         return respuesta
-    subtotal = Carrito.subtotal(lineas)
+    promos = _promos(lineas)
 
     guardado = request.session.get(SESSION_CHECKOUT, {})
     if request.method == "POST":
         form = CheckoutForm(request.POST)
         if form.is_valid():
             datos = {k: v for k, v in form.cleaned_data.items() if k != "acepta_terminos"}
-            opciones = envios.opciones_envio(datos, lineas, subtotal)
+            opciones = envios.opciones_envio(datos, lineas, promos.neto)
             request.session[SESSION_CHECKOUT] = {
                 "datos": datos,
                 "opciones": [o.a_dict() for o in opciones],
@@ -180,7 +225,7 @@ def checkout(request):
     return render(
         request,
         "tienda/checkout.html",
-        {"form": form, "lineas": lineas, "subtotal": subtotal, "paso": 1},
+        {"form": form, "lineas": lineas, "subtotal": promos.subtotal, "promos": promos, "paso": 1},
     )
 
 
@@ -196,7 +241,7 @@ def checkout_envio(request):
         return redirect("tienda:checkout")
 
     opciones = [OpcionEnvio(**o) for o in guardado.get("opciones", [])]
-    subtotal = Carrito.subtotal(lineas)
+    promos = _promos(lineas)
     error = None
 
     if request.method == "POST":
@@ -206,7 +251,9 @@ def checkout_envio(request):
         else:
             _cancelar_pedido_pendiente_de_sesion(request)
             try:
-                pedido = servicios.crear_pedido(lineas, guardado["datos"], elegida, request.user)
+                pedido = servicios.crear_pedido(
+                    lineas, guardado["datos"], elegida, request.user, _aromas(request)
+                )
             except SinExistencia:
                 messages.error(request, "Alguien se adelantó y se agotó un producto. Revisa tu carrito.")
                 return redirect("tienda:carrito")
@@ -230,7 +277,8 @@ def checkout_envio(request):
         "tienda/checkout_envio.html",
         {
             "lineas": lineas,
-            "subtotal": subtotal,
+            "subtotal": promos.subtotal,
+            "promos": promos,
             "datos": guardado["datos"],
             "opciones": opciones,
             "error": error,
@@ -269,6 +317,7 @@ def pago_retorno(request, resultado):
     if resultado in ("exito", "pendiente"):
         Carrito(request).limpiar()
         request.session.pop(SESSION_CHECKOUT, None)
+        request.session.pop(SESSION_AROMAS, None)
         request.session.pop(SESSION_PEDIDO_PENDIENTE, None)
 
     return render(request, "tienda/pago_retorno.html", {"resultado": resultado, "pedido": pedido})
@@ -306,7 +355,7 @@ def webhook_mercadopago(request):
 @ratelimit(key=obtener_ip_cliente, rate="40/m", block=True)
 def seguimiento(request, token):
     pedido = get_object_or_404(
-        PedidoOnline.objects.prefetch_related("items__presentacion__perfume"), token_publico=token
+        PedidoOnline.objects.prefetch_related("items__presentacion__perfume", "regalos__perfume"), token_publico=token
     )
     return render(
         request,
@@ -336,7 +385,14 @@ def legal(request, pagina):
 # ================================================================ Panel staff
 @staff_member_required
 def panel_lista(request):
-    atencion = Q(requiere_reembolso=True) | Q(estado="sin_stock")
+    regalo_pendiente = Exists(
+        RegaloPedido.objects.filter(pedido_online=OuterRef("pk"), surtido=False)
+    )
+    atencion = (
+        Q(requiere_reembolso=True)
+        | Q(estado="sin_stock")
+        | Q(estado__in=("pagado", "preparando"), regalo_pendiente=True)
+    )
     en_uso = PedidoOnline.objects.order_by()
     estados_mx = set(en_uso.values_list("estado_mx", flat=True).distinct())
     filtros = ConjuntoFiltros(
@@ -391,7 +447,7 @@ def panel_lista(request):
             ("cliente", "Cliente A–Z", ["nombre", "-pk"]),
         ],
     )
-    pedidos = filtros.aplicar(PedidoOnline.objects.all())
+    pedidos = filtros.aplicar(PedidoOnline.objects.annotate(regalo_pendiente=regalo_pendiente))
     return render(
         request,
         "tienda/panel/lista.html",
@@ -416,6 +472,9 @@ def panel_detalle(request, pk):
         "tienda/panel/detalle.html",
         {
             "pedido": pedido,
+            "regalos": promociones.con_opciones(
+                pedido.regalos.select_related("perfume", "pedido_online")
+            ),
             "envio": getattr(pedido, "envio", None),
             "guia_form": GuiaManualForm(initial={"paqueteria": pedido.paqueteria}),
             "transiciones": [

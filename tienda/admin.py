@@ -83,6 +83,8 @@ class PedidoOnlineAdmin(admin.ModelAdmin):
         "token_publico",
         "estado",
         "subtotal",
+        "descuento",
+        "descuento_nombre",
         "costo_envio",
         "costo_envio_cotizado",
         "total",

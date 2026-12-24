@@ -461,3 +461,37 @@
     .t-linea-precio { grid-column: 2; text-align: left; }
     .t-timeline { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* ---------- Avisos y banners ---------- */
+.aviso-tienda {
+    padding: var(--e-2) var(--e-4);
+    background: var(--c-marino);
+    color: #fff;
+    font-size: var(--t-sm);
+    text-align: center;
+}
+
+.aviso-tienda a { color: inherit; text-decoration: underline; }
+
+.banners {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+    gap: var(--e-3);
+    margin-bottom: var(--e-5);
+}
+
+.banner {
+    display: block;
+    overflow: hidden;
+    border-radius: var(--r-md);
+    background: var(--c-dorado-suave);
+    color: var(--c-texto);
+    text-decoration: none;
+}
+
+.banner img { display: block; width: 100%; max-height: 260px; object-fit: cover; }
+.banner-texto { padding: var(--e-3) var(--e-4); }
+.banner-texto strong { display: block; font-family: var(--f-serif); font-size: var(--t-xl); }
+
+.t-regalo { margin-top: 1rem; }
+.t-regalo select { width: 100%; margin-top: .4rem; padding: .5rem; font: inherit; }

@@ -34,8 +34,9 @@
             {% if opciones %}
             <div class="t-card" style="margin-top:1.5rem">
                 <div class="t-resumen-fila"><span>Subtotal</span><span class="t-num">${{ subtotal|floatformat:2 }}</span></div>
+                {% if promos.descuento %}<div class="t-resumen-fila"><span>{{ promos.descuento_nombre }}</span><span class="t-num">−${{ promos.descuento|floatformat:2 }}</span></div>{% endif %}
                 <div class="t-resumen-fila"><span>Envío</span><span class="t-num" id="envio-monto">—</span></div>
-                <div class="t-resumen-fila t-resumen-total"><span>Total</span><span class="t-num" id="total-monto">${{ subtotal|floatformat:2 }}</span></div>
+                <div class="t-resumen-fila t-resumen-total"><span>Total</span><span class="t-num" id="total-monto">${{ promos.neto|floatformat:2 }}</span></div>
                 <button class="t-btn t-btn--bloque" type="submit" style="margin-top:1rem">Pagar con Mercado Pago</button>
                 <p class="t-muted" style="margin-top:.75rem">Te llevaremos a Mercado Pago para pagar con tarjeta, OXXO o SPEI. Apartamos tu pedido por tiempo limitado mientras completas el pago.</p>
             </div>
@@ -50,7 +51,7 @@
 {{ block.super }}
 <script>
 (function () {
-    const subtotal = parseFloat("{{ subtotal|stringformat:'s' }}");
+    const subtotal = parseFloat("{{ promos.neto|stringformat:'s' }}");
     const fmt = (n) => "$" + n.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     function recalcular() {
         const sel = document.querySelector('input[name="opcion"]:checked');

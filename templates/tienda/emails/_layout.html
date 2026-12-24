@@ -14,6 +14,10 @@
             {% for item in pedido.items.all %}
             <tr><td style="padding:8px 0;border-bottom:1px solid #e6e3dc">{{ item.cantidad }} × {{ item.descripcion }}</td><td align="right" style="padding:8px 0;border-bottom:1px solid #e6e3dc">${{ item.subtotal|floatformat:2 }}</td></tr>
             {% endfor %}
+            {% for r in pedido.regalos.all %}
+            <tr><td style="padding:8px 0;border-bottom:1px solid #e6e3dc">{{ r }}</td><td align="right" style="padding:8px 0;border-bottom:1px solid #e6e3dc">Regalo</td></tr>
+            {% endfor %}
+            {% if pedido.descuento %}<tr><td style="padding:8px 0">{{ pedido.descuento_nombre }}</td><td align="right">−${{ pedido.descuento|floatformat:2 }}</td></tr>{% endif %}
             <tr><td style="padding:8px 0">Envío ({{ pedido.get_metodo_envio_display }})</td><td align="right">${{ pedido.costo_envio|floatformat:2 }}</td></tr>
             <tr><td style="padding:8px 0;font-weight:bold">Total</td><td align="right" style="font-weight:bold">${{ pedido.total|floatformat:2 }}</td></tr>
         </table>

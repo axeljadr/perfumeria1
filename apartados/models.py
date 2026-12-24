@@ -5,6 +5,7 @@ from django.db.models import Sum
 from django.urls import reverse
 from catalogo.models import Presentacion
 import io
+from decimal import Decimal
 import uuid
 import qrcode
 from django.core.files.base import ContentFile
@@ -43,6 +44,10 @@ class PedidoApartado(models.Model):
     )
     fecha_creacion = models.DateTimeField(auto_now_add=True)
     notas = models.TextField(blank=True)
+    # db_default=False: los pedidos anteriores a las promociones no cambian al editarlos.
+    aplicar_promociones = models.BooleanField(default=True, db_default=False, verbose_name='Aplicar promociones')
+    descuento = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0'), db_default=Decimal('0'), editable=False)
+    descuento_nombre = models.CharField(max_length=255, blank=True, default='', db_default='', editable=False)
 
     class Meta:
         verbose_name = 'Pedido'
@@ -112,6 +117,10 @@ class PedidoApartado(models.Model):
 
     @property
     def total(self):
+        return self.subtotal - self.descuento
+
+    @property
+    def subtotal(self):
         return self.items.filter(anulado=False).aggregate(
             t=Sum(
                 models.F('precio_unitario') * models.F('cantidad'),

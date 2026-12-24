@@ -111,6 +111,12 @@
           <td>${{ item.subtotal|floatformat:2 }}</td>
         </tr>
         {% endfor %}
+        {% if pedido.descuento %}
+        <tr>
+          <td colspan="3" style="text-align: right; padding-right: 1.5rem">{{ pedido.descuento_nombre }}</td>
+          <td>−${{ pedido.descuento|floatformat:2 }}</td>
+        </tr>
+        {% endif %}
         <tr class="fila-total">
           <td colspan="3" style="text-align: right; padding-right: 1.5rem">
             Total del pedido
@@ -120,6 +126,7 @@
       </tbody>
     </table>
   </div>
+  {% include 'regalos/_staff.html' %}
 
   <h3
     style="

@@ -1,0 +1,7 @@
+{# Regalos de un pedido, para el cliente. Espera: pedido. #}
+{% with regalos=pedido.regalos.all %}{% if regalos %}
+<p class="t-muted texto-suave" style="margin:1rem 0 .25rem"><strong>Tus regalos</strong></p>
+<ul style="margin:0;padding-left:1.2rem">
+    {% for r in regalos %}<li>{{ r }} <span class="t-muted texto-suave">({{ r.nombre }})</span></li>{% endfor %}
+</ul>
+{% endif %}{% endwith %}

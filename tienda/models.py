@@ -200,6 +200,10 @@ class PedidoOnline(models.Model):
     )
 
     subtotal = models.DecimalField(max_digits=10, decimal_places=2)
+    descuento = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("0"), db_default=Decimal("0")
+    )
+    descuento_nombre = models.CharField(max_length=255, blank=True, default="", db_default="")
     total = models.DecimalField(max_digits=10, decimal_places=2)
 
     estado = models.CharField(max_length=20, choices=ESTADO_CHOICES, default="pendiente_pago")

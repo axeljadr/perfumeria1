@@ -32,6 +32,8 @@ from .servicios import (
     revertir_movimiento_pago,
     surtir_pendientes,
 )
+from contabilidad import promociones
+from contabilidad.models import RegaloPedido
 from contabilidad.servicios_inventario import (
     ArticuloInventarioAmbiguo,
     SinExistencia,
@@ -82,8 +84,12 @@ def _pedidos_con_totales():
     """Pedidos con total, pagado, saldo y pendiente de surtir calculados en la base."""
     return (
         PedidoApartado.objects.annotate(
-            total_calc=_suma(PedidoApartadoItem.objects.all(), F("precio_unitario") * F("cantidad")),
+            total_calc=_suma(PedidoApartadoItem.objects.all(), F("precio_unitario") * F("cantidad"))
+            - F("descuento"),
             pagado_calc=_suma(PagoApartado.objects.all(), F("monto")),
+            regalo_pendiente=Exists(
+                RegaloPedido.objects.filter(pedido_apartado=OuterRef("pk"), surtido=False)
+            ),
             falta_surtir=Exists(
                 PedidoApartadoItem.objects.filter(pedido=OuterRef("pk"), anulado=False, surtido=False)
             ),
@@ -210,12 +216,13 @@ def crear_pedido(request):
                     for item in items:
                         item.pedido = pedido
                         if not item.precio_unitario:
-                            item.precio_unitario = item.presentacion.precio
+                            item.precio_unitario = item.presentacion.precio_final
                         item.save()
                     for deleted in formset.deleted_objects:
                         deleted.delete()
                     # Lo que no tenga existencia queda "por surtir"
                     por_surtir = descontar_pedido(pedido)
+                    promociones.aplicar_a_apartado(pedido)
             except ArticuloInventarioAmbiguo as e:
                 form.add_error(None, str(e))
             else:
@@ -264,13 +271,19 @@ def editar_pedido(request, pk):
         queryset=pedido.items.filter(anulado=False),
     )
     if request.method == "POST" and form.is_valid() and formset.is_valid():
-        nuevo_total = sum(
-            (
-                data["precio_unitario"] * data["cantidad"]
-                for data in formset.cleaned_data
-                if data and not data.get("DELETE") and data.get("presentacion")
-            ),
-            Decimal("0"),
+        # Sin cambios de productos se respetan el descuento y los regalos ya dados.
+        recalcular = formset.has_changed() or "aplicar_promociones" in form.changed_data
+        nuevo_total = (
+            promociones.calcular_apartado(
+                pedido,
+                [
+                    (data["presentacion"], data["cantidad"], data["precio_unitario"])
+                    for data in formset.cleaned_data
+                    if data and not data.get("DELETE") and data.get("presentacion")
+                ],
+            ).neto
+            if recalcular
+            else pedido.total
         )
         if nuevo_total < pedido.total_pagado:
             form.add_error(
@@ -303,6 +316,8 @@ def editar_pedido(request, pk):
                             eliminado.anulado = True
                             eliminado.save(update_fields=["anulado"])
                         por_surtir = descontar_pedido(pedido)
+                    if recalcular:
+                        promociones.aplicar_a_apartado(pedido)
                     pedido.actualizar_estado_pago()
             except ArticuloInventarioAmbiguo as error:
                 form.add_error(None, str(error))
@@ -334,6 +349,9 @@ def detalle_pedido(request, pk):
     )
     return render(request, 'apartados/detalle.html', {
         'pedido': pedido,
+        'regalos': promociones.con_opciones(
+            pedido.regalos.select_related('perfume', 'pedido_apartado')
+        ),
     })
 
 
@@ -686,6 +704,7 @@ def cancelar_pedido(request, pk):
     try:
         with transaction.atomic():
             devolver_pedido(pedido)
+            promociones.devolver_regalos(pedido)
             pagos = pedido.pagos.select_for_update().filter(anulado=False)
             for pago in pagos:
                 revertir_movimiento_pago(
@@ -775,7 +794,7 @@ def buscar_presentaciones(request):
                 f'{presentacion.get_tipo_display()} '
                 f'{presentacion.volumen_ml} ml'
             ),
-            'precio': str(presentacion.precio),
+            'precio': str(presentacion.precio_final),
             'stock': float(unidades[presentacion.pk]),
         })
 
@@ -961,7 +980,7 @@ def reporte_semanal(request):
     pagado_semana = 0
     for p in pedidos:
         items = list(p.items.all())  # usa el prefetch, sin queries extra
-        p.total_calc = sum(i.precio_unitario * i.cantidad for i in items)
+        p.total_calc = sum(i.precio_unitario * i.cantidad for i in items) - p.descuento
         p.pagado_calc = sum(pg.monto for pg in p.pagos.all())
         p.saldo_calc = p.total_calc - p.pagado_calc
         total_semana += p.total_calc

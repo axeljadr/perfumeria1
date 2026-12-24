@@ -81,6 +81,7 @@
     {% endfor %}
     </tbody>
     <tfoot>
+      {% if p.descuento %}<tr><td colspan="3" class="r">{{ p.descuento_nombre }}</td><td class="r">−${{ p.descuento|floatformat:2 }}</td></tr>{% endif %}
       <tr><td colspan="3" class="r"><strong>Total</strong></td><td class="r">${{ p.total_calc|floatformat:2 }}</td></tr>
       <tr><td colspan="3" class="r">Pagado</td><td class="r">${{ p.pagado_calc|floatformat:2 }}</td></tr>
       <tr><td colspan="3" class="r">Saldo</td><td class="r">${{ p.saldo_calc|floatformat:2 }}</td></tr>

@@ -9,7 +9,6 @@ from .models import (
     Inventario,
     MovimientoInventario,
     ReservaInventario,
-    Promocion,
 )
 
 
@@ -220,32 +219,6 @@ def devolver(referencia_tipo, referencia_id, nota="Cancelación"):
                 nota=nota,
             )
     liberar(referencia_tipo, referencia_id)
-
-
-# ---------- Promociones (solo pedidos confirmados) ----------
-def calcular_regalos(subtotal_pagado, originales_cantidad):
-    """
-    subtotal_pagado: suma de productos pagados (sin envío ni regalos).
-    originales_cantidad: nº de perfumes originales completos en el pedido.
-    Devuelve [{'promocion': obj, 'cantidad': n, 'ml': ml_regalo}].
-    El aroma de cada muestra/decant lo elige el cliente o tú al armar el pedido.
-    """
-    hoy = timezone.localdate()
-    resultado = []
-    for p in Promocion.objects.filter(activa=True):
-        if p.vigente_desde and hoy < p.vigente_desde:
-            continue
-        if p.vigente_hasta and hoy > p.vigente_hasta:
-            continue
-        if p.tipo == "por_monto" and p.monto_base > 0:
-            n = int(Decimal(subtotal_pagado) // p.monto_base)  # $600 → 3 muestras
-        elif p.tipo == "por_original":
-            n = int(originales_cantidad)  # 1 por perfume completo
-        else:
-            n = 0
-        if n > 0:
-            resultado.append({"promocion": p, "cantidad": n, "ml": p.ml_regalo})
-    return resultado
 
 
 # ---------- Compras ----------

@@ -1,0 +1,22 @@
+{# Regalos de un pedido, para el staff. Espera: regalos (promociones.con_opciones). #}
+{% if regalos %}
+<section style="margin-top:1.5rem">
+    <h3>Regalos</h3>
+    {% for r in regalos %}
+    <div style="padding:.6rem 0;border-top:1px solid var(--c-borde)">
+        {{ r }} · <span class="texto-suave">{{ r.nombre }}</span>
+        {% if r.surtido %}<span class="badge badge--verde">Surtido</span>{% elif r.perfume_id %}<span class="badge badge--ambar">Pendiente: sin descontar</span>{% else %}<span class="badge badge--ambar">Pendiente: elegir aroma</span>{% endif %}
+        {% if r.editable %}
+        <form method="post" action="{% url 'contabilidad:regalo_asignar' r.pk %}" style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.4rem">
+            {% csrf_token %}
+            <select name="perfume" aria-label="Aroma del regalo {{ forloop.counter }}" required>
+                <option value="">Elige un aroma</option>
+                {% for p in r.opciones %}<option value="{{ p.pk }}" {% if p.pk == r.perfume_id %}selected{% endif %}>{{ p }}</option>{% endfor %}
+            </select>
+            <button class="btn btn--secundario btn--chico">{% if r.surtido %}Cambiar{% else %}Surtir{% endif %}</button>
+        </form>
+        {% endif %}
+    </div>
+    {% endfor %}
+</section>
+{% endif %}

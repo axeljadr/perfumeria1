@@ -59,7 +59,7 @@ def calcular_utilidad_potencial(perfume):
     """Calcula la utilidad potencial de un perfume basado en stock"""
     total_ingresos = 0
     for presentacion in perfume.presentaciones.filter(activo=True):
-        total_ingresos += presentacion.precio * presentacion.stock
+        total_ingresos += presentacion.precio_final * presentacion.stock
     
     # Asumiendo que el perfume tiene precio_compra
     if hasattr(perfume, 'precio_compra'):
